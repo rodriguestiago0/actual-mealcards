@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
-import { loadCgdCard, loadConfig } from "../src/config.js";
+import { loadConfig } from "../src/config.js";
 import * as cgd from "../src/providers/cgd.js";
 
 const card = { cardNumber: "1234567890123456", cvv: "123" };
@@ -269,7 +269,7 @@ describe("CGD config", () => {
   };
 
   it("loads the token, not the card", () => {
-    assert.deepEqual(loadConfig({ ...env, CGD_CARD_CVV: "123" }).cgd, {
+    assert.deepEqual(loadConfig(env).cgd, {
       contract: "777",
       token: "TOKEN",
       deviceId: "dev-1",
@@ -283,13 +283,5 @@ describe("CGD config", () => {
       () => loadConfig({ ...env, CGD_AUTH_TOKEN: "" }),
       /run `node index.js get-cgd-token`/,
     );
-  });
-
-  it("reads the card for get-cgd-token", () => {
-    assert.deepEqual(
-      loadCgdCard({ CGD_CARD_NUMBER: "1234 5678 9012 3456", CGD_CARD_CVV: " 123 " }),
-      card,
-    );
-    assert.deepEqual(loadCgdCard({}), { cardNumber: "", cvv: "" });
   });
 });

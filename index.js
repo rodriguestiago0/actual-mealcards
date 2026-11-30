@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { loadCgdCard, loadConfig, loadCoverflexCredentials, loadEnvFile } from "./src/config.js";
+import { loadConfig, loadCoverflexCredentials, loadEnvFile } from "./src/config.js";
 import { imports } from "./src/engine.js";
 import { silenceLibraryLogs } from "./src/log.js";
 import { associate, openSession } from "./src/providers/cgd.js";
@@ -29,6 +29,7 @@ const USAGE = `
 
 /** Asks a question on the terminal; with hidden, what is typed isn't echoed. */
 async function ask(question, { hidden = false } = {}) {
+  if (!process.stdin.isTTY) throw new Error("Run this in a terminal: it asks for the card details");
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
   if (hidden) {
     rl._writeToOutput = (text) => {
@@ -44,14 +45,13 @@ async function ask(question, { hidden = false } = {}) {
 }
 
 /**
- * Adds the CGD card once, with its number and CVV (from CGD_CARD_NUMBER / CGD_CARD_CVV, or asked
- * for), checks that its token opens a session, and prints the settings that hold it. Imports then use only
- * the token, so the CVV needn't be kept anywhere.
+ * Adds the CGD card once, with its number and CVV asked for in the terminal (never read from the
+ * environment: the CVV is as sensitive as a password), checks that its token opens a session, and
+ * prints the settings that hold it. Imports then use only the token, so the CVV isn't kept anywhere.
  */
 async function getCgdToken() {
-  let { cardNumber, cvv } = loadCgdCard();
-  if (!cardNumber) cardNumber = (await ask("Caixa Break card number: ")).replace(/\s/g, "");
-  if (!cvv) cvv = await ask("CVV (3 digits on the back): ", { hidden: true });
+  const cardNumber = (await ask("Caixa Break card number: ")).replace(/\s/g, "");
+  const cvv = await ask("CVV (3 digits on the back, not shown): ", { hidden: true });
   const card = await associate({
     cardNumber,
     cvv,
@@ -59,7 +59,7 @@ async function getCgdToken() {
   });
   await openSession(card);
   process.stdout.write(
-    "Set these for the CGD import (they replace CGD_CARD_NUMBER and CGD_CARD_CVV):\n" +
+    "Set these for the CGD import:\n" +
       `CGD_CONTRACT=${card.contract}\n` +
       `CGD_AUTH_TOKEN=${card.token}\n` +
       `CGD_DEVICE_ID=${card.deviceId}\n`,

@@ -124,13 +124,11 @@ Imports the Caixa Geral de Depósitos Caixa Break meal card into one Actual acco
 CaixaDirecta app, it adds the card once with its number and the 3-digit CVV on its back (no
 CaixaDirecta user or PIN), which gives a long-lived token; imports use only the token.
 
-1. Run `node index.js get-cgd-token`. It asks for the card number and CVV (or reads
-   `CGD_CARD_NUMBER` / `CGD_CARD_CVV`), checks the token works, and prints `CGD_CONTRACT`,
+1. Run `node index.js get-cgd-token`. It asks for the card number and CVV in the terminal
+   (the CVV isn't shown, and neither is read from the environment), checks the token works, and prints `CGD_CONTRACT`,
    `CGD_AUTH_TOKEN` and `CGD_DEVICE_ID`: set them in `.env` or the container's environment
    (`CGD_AUTH_TOKEN` can also be read from a file with `CGD_AUTH_TOKEN_FILE`).
 2. Set `ENABLE_CGD=true` and `CGD_ACTUAL_ACCOUNT` (the Actual account ID).
-
-The card number and CVV aren't needed after step 1, so don't keep them in `.env`.
 
 ### Caveats
 

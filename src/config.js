@@ -44,8 +44,6 @@ const SECRETS = [
   "COVERFLEX_PASSWORD",
   "COVERFLEX_USER_AGENT_TOKEN",
   "BYBIT_API_SECRET",
-  "CGD_CARD_NUMBER",
-  "CGD_CARD_CVV",
   "CGD_AUTH_TOKEN",
   "NOTIFICATION_URL",
 ];
@@ -192,15 +190,6 @@ export function loadCoverflexCredentials(processEnv = process.env) {
   const env = readSecretFiles(processEnv);
   requireEnv(env, ["COVERFLEX_USERNAME", "COVERFLEX_PASSWORD"]);
   return { username: env.COVERFLEX_USERNAME, password: env.COVERFLEX_PASSWORD };
-}
-
-/** The CGD card from CGD_CARD_NUMBER / CGD_CARD_CVV, each "" when unset, for get-cgd-token. */
-export function loadCgdCard(processEnv = process.env) {
-  const env = readSecretFiles(processEnv);
-  return {
-    cardNumber: (env.CGD_CARD_NUMBER ?? "").replace(/\s/g, ""),
-    cvv: (env.CGD_CARD_CVV ?? "").trim(),
-  };
 }
 
 /** Loads .env into process.env when present (Node's built-in replacement for dotenv). */
