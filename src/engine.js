@@ -8,6 +8,7 @@ import {
 import { log } from "./log.js";
 import { notify } from "./notify.js";
 import * as bybit from "./providers/bybit.js";
+import * as cgd from "./providers/cgd.js";
 import * as coverflex from "./providers/coverflex.js";
 import * as edenred from "./providers/edenred.js";
 
@@ -177,6 +178,32 @@ async function fetchBybit(config) {
   return { transactions, skipped, startedAt };
 }
 
+/**
+ * Imports the Caixa Break transactions fetched by prepare (the session's lifetime is unknown, so
+ * they're read before the budget is opened) into the one CGD account.
+ */
+async function importCgdInto(api, config, { transactions, skipped }) {
+  const failures = accountFailures("CGD");
+  const { actualAccount } = config.cgd;
+  await requireOpenAccounts(api, "CGD", { "Caixa Break": actualAccount });
+  await failures.run("Caixa Break", async () => {
+    failures.skipped("Caixa Break", skipped);
+    if (transactions.length === 0) {
+      log.info("No transactions to import");
+      return;
+    }
+    const errors = await importTransactions(api, actualAccount, transactions, config.actual);
+    if (errors.length > 0) failures.rejected(actualAccount);
+  });
+  return failures;
+}
+
+async function fetchCgd(config) {
+  const skipped = [];
+  const transactions = await cgd.getTransactions(config.cgd, skipped);
+  return { transactions, skipped };
+}
+
 /** Logs in, then opens the budget, imports and syncs; account failures are thrown after. */
 async function importAlone(provider, config, budgetApi) {
   const session = await provider.prepare(config);
@@ -192,6 +219,7 @@ export const importEdenred = (config, budgetApi) => importAlone(imports.Edenred,
 export const importCoverflex = (config, budgetApi) =>
   importAlone(imports.Coverflex, config, budgetApi);
 export const importBybit = (config, budgetApi) => importAlone(imports.Bybit, config, budgetApi);
+export const importCgd = (config, budgetApi) => importAlone(imports.CGD, config, budgetApi);
 
 let lastExpiryWarning = null;
 
@@ -239,6 +267,12 @@ export const imports = {
     prepare: fetchBybit,
     importInto: importBybitInto,
     run: (config, budgetApi) => importBybit(config, budgetApi),
+  },
+  CGD: {
+    enabled: (config) => config.cgd,
+    prepare: fetchCgd,
+    importInto: importCgdInto,
+    run: (config, budgetApi) => importCgd(config, budgetApi),
   },
 };
 

@@ -111,9 +111,36 @@ export async function importTransactions(
     `${api.dryRun ? "Would import" : "Imported"} into ${accountId}: ` +
       `${result.added.length} added, ${result.updated.length} updated`,
   );
+  if (api.dryRun) logPreview(transactions, result.updatedPreview ?? []);
   const errors = result.errors ?? [];
   if (errors.length > 0) log.error("Actual import errors:", errors);
   return errors;
+}
+
+/** "2026-11-01 -3.50 Payee", for a transaction whose amount is in cents. */
+function describeTransaction({ date, amount, payee_name, imported_payee }) {
+  return [date, (amount / 100).toFixed(2), payee_name ?? imported_payee].filter(Boolean).join(" ");
+}
+
+/**
+ * Lists what a dry run would add and update. Actual's preview names only the transactions it
+ * matched to existing ones (updated, or ignored as unchanged); every other one would be added.
+ */
+function logPreview(transactions, preview) {
+  const matched = new Set(preview.map(({ transaction }) => transaction.imported_id));
+  for (const transaction of transactions) {
+    if (!matched.has(transaction.imported_id)) {
+      log.info(`  + add ${describeTransaction(transaction)}`);
+    }
+  }
+  for (const { transaction, existing } of preview) {
+    if (!existing) continue;
+    // The preview gives the existing amount in units, not cents.
+    const current = { ...existing, amount: Math.round(existing.amount * 100) };
+    log.info(
+      `  ~ update ${describeTransaction(current)} (matched ${describeTransaction(transaction)})`,
+    );
+  }
 }
 
 /**

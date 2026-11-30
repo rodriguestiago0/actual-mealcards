@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it, mock } from "node:test";
 import * as realApi from "@actual-app/api";
-import { deleteByImportedIds, importTransactions } from "../src/actual.js";
+import { deleteByImportedIds, dryRunApi, importTransactions } from "../src/actual.js";
 import { importEdenred } from "../src/engine.js";
 
 const syncId = "local-budget";
@@ -179,5 +179,30 @@ describe("import against the real Actual API", () => {
     } finally {
       await realApi.shutdown();
     }
+  });
+
+  it("lists what a dry run would add and update", async (t) => {
+    await openBudget();
+    const lines = [];
+    t.mock.method(process.stdout, "write", (text) => lines.push(text) && true);
+    try {
+      // Entered by hand: no imported_id, so the import matches it by date and amount.
+      await realApi.addTransactions(accountId, [
+        { date: "2024-08-01", amount: -350, payee_name: "Lunch" },
+      ]);
+      const api = dryRunApi(realApi, new Map());
+      const errors = await importTransactions(api, accountId, [
+        { date: "2024-08-01", amount: -350, imported_id: "dry-1", payee_name: "CAFE" },
+        { date: "2024-08-02", amount: 1250, imported_id: "dry-2", payee_name: "TOP UP" },
+      ]);
+      assert.deepEqual(errors, []);
+    } finally {
+      t.mock.restoreAll();
+      await realApi.shutdown();
+    }
+    const output = lines.join("");
+    assert.match(output, /Would import into \S+: 1 added, 1 updated/);
+    assert.match(output, /\+ add 2024-08-02 12\.50 TOP UP\n/);
+    assert.match(output, /~ update 2024-08-01 -3\.50 Lunch \(matched 2024-08-01 -3\.50 Cafe\)\n/);
   });
 });

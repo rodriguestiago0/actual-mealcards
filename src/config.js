@@ -44,6 +44,7 @@ const SECRETS = [
   "COVERFLEX_PASSWORD",
   "COVERFLEX_USER_AGENT_TOKEN",
   "BYBIT_API_SECRET",
+  "CGD_AUTH_TOKEN",
   "NOTIFICATION_URL",
 ];
 
@@ -108,7 +109,8 @@ export function loadConfig(processEnv = process.env) {
   const enableEdenred = stringToBoolean(env.ENABLE_EDENRED);
   const enableCoverflex = stringToBoolean(env.ENABLE_COVERFLEX);
   const enableBybit = stringToBoolean(env.ENABLE_BYBIT);
-  if (!enableEdenred && !enableCoverflex && !enableBybit) {
+  const enableCgd = stringToBoolean(env.ENABLE_CGD);
+  if (!enableEdenred && !enableCoverflex && !enableBybit && !enableCgd) {
     throw new Error("Every importer is disabled");
   }
 
@@ -129,6 +131,7 @@ export function loadConfig(processEnv = process.env) {
     edenred: null,
     coverflex: null,
     bybit: null,
+    cgd: null,
   };
 
   if (enableEdenred) {
@@ -161,6 +164,21 @@ export function loadConfig(processEnv = process.env) {
       importFrom: importFrom(env, "BYBIT_IMPORT_FROM"),
       actualAccount: env.BYBIT_ACTUAL_ACCOUNT,
       transferAccount: env.BYBIT_TRANSFER_ACCOUNT || null,
+    };
+  }
+
+  if (enableCgd) {
+    const token = ["CGD_CONTRACT", "CGD_AUTH_TOKEN", "CGD_DEVICE_ID"];
+    if (token.some((name) => !env[name])) {
+      throw new Error(`Missing ${token.join(", ")}; run \`node index.js get-cgd-token\``);
+    }
+    requireEnv(env, ["CGD_ACTUAL_ACCOUNT"]);
+    config.cgd = {
+      contract: env.CGD_CONTRACT,
+      token: env.CGD_AUTH_TOKEN,
+      deviceId: env.CGD_DEVICE_ID,
+      importFrom: importFrom(env, "CGD_IMPORT_FROM"),
+      actualAccount: env.CGD_ACTUAL_ACCOUNT,
     };
   }
 
