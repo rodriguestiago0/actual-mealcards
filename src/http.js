@@ -7,7 +7,7 @@ const RETRY_DELAYS_MS = [1_000, 5_000];
 
 export async function requestJson(
   url,
-  { method = "GET", headers = {}, body } = {},
+  { method = "GET", headers = {}, body, cookies } = {},
   { retryDelaysMs = RETRY_DELAYS_MS } = {},
 ) {
   const where = `${method} ${new URL(url).pathname}`;
@@ -20,7 +20,11 @@ export async function requestJson(
     try {
       response = await fetch(url, {
         method,
-        headers: body ? { "Content-Type": "application/json", ...headers } : headers,
+        headers: {
+          ...(body && { "Content-Type": "application/json" }),
+          ...(cookies?.size > 0 && { Cookie: cookieHeader(cookies) }),
+          ...headers,
+        },
         body: body ? JSON.stringify(body) : undefined,
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
@@ -40,6 +44,7 @@ export async function requestJson(
       continue;
     }
 
+    if (cookies) storeCookies(cookies, response);
     const text = await response.text();
     if (!response.ok) {
       // The body stays in the log: it can echo account details, and the message is notified.
@@ -56,5 +61,19 @@ export async function requestJson(
     } catch (err) {
       throw new Error(`${where} returned a response that isn't JSON`, { cause: err });
     }
+  }
+}
+
+/** The Cookie header for a jar (a Map of name to value). */
+function cookieHeader(cookies) {
+  return [...cookies].map(([name, value]) => `${name}=${value}`).join("; ");
+}
+
+/** Keeps a response's Set-Cookie values in the jar, ignoring their attributes. */
+function storeCookies(cookies, response) {
+  for (const header of response.headers.getSetCookie()) {
+    const pair = header.split(";", 1)[0];
+    const eq = pair.indexOf("=");
+    if (eq > 0) cookies.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
   }
 }

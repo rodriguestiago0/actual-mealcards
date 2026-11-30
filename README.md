@@ -1,7 +1,7 @@
 # Actual Meal Cards
 
 Imports transactions from prepaid meal cards into [Actual Budget](https://actualbudget.org).
-Supported providers: **My Edenred** (Portugal), **Coverflex** and the **Bybit EU** card. Run an import once from the
+Supported providers: **My Edenred** (Portugal), **Coverflex**, **Caixa Break** (CGD) and the **Bybit EU** card. Run an import once from the
 command line or on a schedule, either with Node.js or with Docker (see
 [README.Docker.md](README.Docker.md)).
 
@@ -17,12 +17,13 @@ command line or on a schedule, either with Node.js or with Docker (see
 
    Secrets can also be read from a file (e.g. a Docker secret): set `<NAME>_FILE` to its path
    instead of `<NAME>`. This works for `ACTUAL_SERVER_PASSWORD`, `ACTUAL_FILE_PASSWORD`,
-   `EDENRED_PIN`, `COVERFLEX_PASSWORD`, `COVERFLEX_USER_AGENT_TOKEN`, `BYBIT_API_SECRET` and
-   `NOTIFICATION_URL`.
+   `EDENRED_PIN`, `COVERFLEX_PASSWORD`, `COVERFLEX_USER_AGENT_TOKEN`, `BYBIT_API_SECRET`,
+   `CGD_AUTH_TOKEN` and `NOTIFICATION_URL`.
 
-4. Set up at least one provider: [My Edenred](#my-edenred), [Coverflex](#coverflex) or
-   [Bybit EU](#bybit-eu).
-5. Run one import: `node index.js import-myedenred`, `import-coverflex` or `import-bybit`. Import
+4. Set up at least one provider: [My Edenred](#my-edenred), [Coverflex](#coverflex),
+   [Caixa Break](#caixa-break-cgd) or [Bybit EU](#bybit-eu).
+5. Run one import: `node index.js import-myedenred`, `import-coverflex`, `import-cgd` or
+   `import-bybit`. Import
    on a schedule: `npm start`.
 
 `node index.js -h` lists the commands. The scheduler caches the budget in `ACTUAL_DATA_DIR`
@@ -49,7 +50,7 @@ For more cards, add pairs with a `_1`, `_2`, ... suffix (e.g. `EDENRED_ACCOUNT_1
 `EDENRED_ACTUAL_ACCOUNT_1`). Numbering stops at the first incomplete pair; the importer logs a
 warning naming any later variables it ignores.
 
-To skip older history, set `EDENRED_IMPORT_FROM` / `COVERFLEX_IMPORT_FROM` / `BYBIT_IMPORT_FROM` (`YYYY-MM-DD`; any
+To skip older history, set `EDENRED_IMPORT_FROM` / `COVERFLEX_IMPORT_FROM` / `CGD_IMPORT_FROM` / `BYBIT_IMPORT_FROM` (`YYYY-MM-DD`; any
 other format stops the importer at startup). The default, `1970-01-01`, imports everything.
 
 A transaction you delete in Actual stays deleted: later imports don't add it again. Set
@@ -116,6 +117,31 @@ query parameter.
   Movements imported by earlier versions near midnight move to the local day on the next import.
 - Cancelled movements are deleted from Actual automatically, unless you reconciled them: those are
   kept, with a warning in the log.
+
+## Caixa Break (CGD)
+
+Imports the Caixa Geral de Depósitos Caixa Break meal card into one Actual account. Like the
+CaixaDirecta app, it adds the card once with its number and the 3-digit CVV on its back (no
+CaixaDirecta user or PIN), which gives a long-lived token; imports use only the token.
+
+1. Run `node index.js get-cgd-token`. It asks for the card number and CVV (or reads
+   `CGD_CARD_NUMBER` / `CGD_CARD_CVV`), checks the token works, and saves `CGD_CONTRACT`,
+   `CGD_AUTH_TOKEN` and `CGD_DEVICE_ID` to `.env`. With Docker, run it once with Node and copy the
+   three values; `CGD_AUTH_TOKEN` can also be read from a file with `CGD_AUTH_TOKEN_FILE`.
+2. Set `ENABLE_CGD=true` and `CGD_ACTUAL_ACCOUNT` (the Actual account ID).
+
+The CVV isn't needed after step 1, so don't keep it in `.env`.
+
+### Caveats
+
+- The API was recovered from the app and isn't documented, so CGD may change it without notice.
+  Try `node index.js import-cgd --dry-run` first.
+- How long the token lasts is unknown. When CGD stops accepting it, imports fail with a message
+  (and a notification) to run `get-cgd-token` again; they never use the CVV on their own.
+- CGD ties the token to `CGD_DEVICE_ID`, derived from the card number so a new token keeps it.
+- Movements are read one statement period (month) at a time, from `CGD_IMPORT_FROM`'s month on.
+- Movements have no ID, so each is identified by its date, description and amount. The
+  description is kept as the imported payee; the payee is left for you to set.
 
 ## Bybit EU
 

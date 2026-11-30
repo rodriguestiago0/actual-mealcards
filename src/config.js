@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { log } from "./log.js";
 import { parseNotificationUrls } from "./notify.js";
 
@@ -44,6 +44,9 @@ const SECRETS = [
   "COVERFLEX_PASSWORD",
   "COVERFLEX_USER_AGENT_TOKEN",
   "BYBIT_API_SECRET",
+  "CGD_CARD_NUMBER",
+  "CGD_CARD_CVV",
+  "CGD_AUTH_TOKEN",
   "NOTIFICATION_URL",
 ];
 
@@ -108,7 +111,8 @@ export function loadConfig(processEnv = process.env) {
   const enableEdenred = stringToBoolean(env.ENABLE_EDENRED);
   const enableCoverflex = stringToBoolean(env.ENABLE_COVERFLEX);
   const enableBybit = stringToBoolean(env.ENABLE_BYBIT);
-  if (!enableEdenred && !enableCoverflex && !enableBybit) {
+  const enableCgd = stringToBoolean(env.ENABLE_CGD);
+  if (!enableEdenred && !enableCoverflex && !enableBybit && !enableCgd) {
     throw new Error("Every importer is disabled");
   }
 
@@ -129,6 +133,7 @@ export function loadConfig(processEnv = process.env) {
     edenred: null,
     coverflex: null,
     bybit: null,
+    cgd: null,
   };
 
   if (enableEdenred) {
@@ -164,6 +169,21 @@ export function loadConfig(processEnv = process.env) {
     };
   }
 
+  if (enableCgd) {
+    const token = ["CGD_CONTRACT", "CGD_AUTH_TOKEN", "CGD_DEVICE_ID"];
+    if (token.some((name) => !env[name])) {
+      throw new Error(`Missing ${token.join(", ")}; run \`node index.js get-cgd-token\``);
+    }
+    requireEnv(env, ["CGD_ACTUAL_ACCOUNT"]);
+    config.cgd = {
+      contract: env.CGD_CONTRACT,
+      token: env.CGD_AUTH_TOKEN,
+      deviceId: env.CGD_DEVICE_ID,
+      importFrom: importFrom(env, "CGD_IMPORT_FROM"),
+      actualAccount: env.CGD_ACTUAL_ACCOUNT,
+    };
+  }
+
   return config;
 }
 
@@ -172,6 +192,38 @@ export function loadCoverflexCredentials(processEnv = process.env) {
   const env = readSecretFiles(processEnv);
   requireEnv(env, ["COVERFLEX_USERNAME", "COVERFLEX_PASSWORD"]);
   return { username: env.COVERFLEX_USERNAME, password: env.COVERFLEX_PASSWORD };
+}
+
+/** The CGD card from CGD_CARD_NUMBER / CGD_CARD_CVV, each "" when unset, for get-cgd-token. */
+export function loadCgdCard(processEnv = process.env) {
+  const env = readSecretFiles(processEnv);
+  return {
+    cardNumber: (env.CGD_CARD_NUMBER ?? "").replace(/\s/g, ""),
+    cvv: (env.CGD_CARD_CVV ?? "").trim(),
+  };
+}
+
+/**
+ * Sets each NAME=value in the env file at path, replacing the line that sets it or appending one,
+ * and keeping every other line. Values are double-quoted.
+ */
+export function saveEnvValues(values, path = ".env") {
+  let text = "";
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
+  }
+  const lines = text === "" ? [] : text.replace(/\n$/, "").split("\n");
+  for (const [name, value] of Object.entries(values)) {
+    if (/["\n\\]/.test(value)) throw new Error(`Can't write ${name}: unexpected characters`);
+    const line = `${name}="${value}"`;
+    const index = lines.findIndex((l) => new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=`).test(l));
+    if (index >= 0) lines[index] = line;
+    else lines.push(line);
+  }
+  // A new file holds a secret, so only its owner can read it; an existing one keeps its mode.
+  writeFileSync(path, `${lines.join("\n")}\n`, { mode: 0o600 });
 }
 
 /** Loads .env into process.env when present (Node's built-in replacement for dotenv). */
