@@ -48,6 +48,12 @@ services:
       - BYBIT_IMPORT_FROM= # default: since the Bybit account was opened
       - BYBIT_ACTUAL_ACCOUNT=
       - BYBIT_TRANSFER_ACCOUNT= # optional
+      - ENABLE_CGD=false
+      - CGD_CONTRACT= # these three from get-cgd-token, see below
+      - CGD_AUTH_TOKEN=
+      - CGD_DEVICE_ID=
+      - CGD_IMPORT_FROM= # default 1970-01-01
+      - CGD_ACTUAL_ACCOUNT=
     restart: unless-stopped
 ```
 
@@ -78,6 +84,11 @@ docker run -d --name actual-mealcards \
   -e BYBIT_API_KEY= \
   -e BYBIT_API_SECRET= \
   -e BYBIT_ACTUAL_ACCOUNT= \
+  -e ENABLE_CGD=false \
+  -e CGD_CONTRACT= \
+  -e CGD_AUTH_TOKEN= \
+  -e CGD_DEVICE_ID= \
+  -e CGD_ACTUAL_ACCOUNT= \
   --restart unless-stopped \
   rodriguestiago0/actual-mealcards:latest
 ```
@@ -116,6 +127,18 @@ docker exec -it actual-mealcards node index.js get-coverflex-token
 
 Set the printed token as `COVERFLEX_USER_AGENT_TOKEN` and recreate the container
 (`docker compose up -d`).
+
+## CGD token
+
+Generate the Caixa Break token inside the container (with `ENABLE_CGD=false` until it's set); it
+asks for the card number and CVV, so `-it` is needed:
+
+```bash
+docker exec -it actual-mealcards node index.js get-cgd-token
+```
+
+Set the printed `CGD_CONTRACT`, `CGD_AUTH_TOKEN` and `CGD_DEVICE_ID`, set `ENABLE_CGD=true`, and
+recreate the container (`docker compose up -d`).
 
 ## Building from source
 
