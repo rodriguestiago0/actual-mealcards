@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, it, mock } from "node:test";
-import { loadCgdCard, loadConfig, saveEnvValues } from "../src/config.js";
+import { loadCgdCard, loadConfig } from "../src/config.js";
 import * as cgd from "../src/providers/cgd.js";
 
 const card = { cardNumber: "1234567890123456", cvv: "123" };
@@ -294,46 +291,5 @@ describe("CGD config", () => {
       card,
     );
     assert.deepEqual(loadCgdCard({}), { cardNumber: "", cvv: "" });
-  });
-});
-
-describe("saveEnvValues", () => {
-  const tempEnv = (t, text) => {
-    const dir = mkdtempSync(join(tmpdir(), "env-test-"));
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
-    const path = join(dir, ".env");
-    if (text !== undefined) writeFileSync(path, text);
-    return path;
-  };
-
-  it("replaces set values in place, appends new ones and keeps the rest", (t) => {
-    const path = tempEnv(t, "# comment\nA=1\nCGD_AUTH_TOKEN=old\nexport CGD_CONTRACT=1\nB=2");
-    saveEnvValues({ CGD_AUTH_TOKEN: "new", CGD_CONTRACT: "777", CGD_DEVICE_ID: "dev" }, path);
-    assert.equal(
-      readFileSync(path, "utf8"),
-      '# comment\nA=1\nCGD_AUTH_TOKEN="new"\nCGD_CONTRACT="777"\nB=2\nCGD_DEVICE_ID="dev"\n',
-    );
-  });
-
-  it("creates a file only its owner can read", (t) => {
-    const path = tempEnv(t);
-    saveEnvValues({ CGD_AUTH_TOKEN: "x" }, path);
-    assert.equal(readFileSync(path, "utf8"), 'CGD_AUTH_TOKEN="x"\n');
-    assert.equal(statSync(path).mode & 0o777, 0o600);
-  });
-
-  it("refuses values it can't quote", (t) => {
-    const path = tempEnv(t, "");
-    assert.throws(() => saveEnvValues({ CGD_AUTH_TOKEN: 'a"b' }, path), /unexpected characters/);
-  });
-
-  it("is read back by Node's env loader", (t) => {
-    const path = tempEnv(t, "");
-    saveEnvValues({ CGD_AUTH_TOKEN: "abc+/=#1" }, path);
-    const loaded = {};
-    process.loadEnvFile.call(null, path);
-    loaded.token = process.env.CGD_AUTH_TOKEN;
-    delete process.env.CGD_AUTH_TOKEN;
-    assert.equal(loaded.token, "abc+/=#1");
   });
 });

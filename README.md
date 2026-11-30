@@ -125,12 +125,12 @@ CaixaDirecta app, it adds the card once with its number and the 3-digit CVV on i
 CaixaDirecta user or PIN), which gives a long-lived token; imports use only the token.
 
 1. Run `node index.js get-cgd-token`. It asks for the card number and CVV (or reads
-   `CGD_CARD_NUMBER` / `CGD_CARD_CVV`), checks the token works, and saves `CGD_CONTRACT`,
-   `CGD_AUTH_TOKEN` and `CGD_DEVICE_ID` to `.env`. With Docker, run it once with Node and copy the
-   three values; `CGD_AUTH_TOKEN` can also be read from a file with `CGD_AUTH_TOKEN_FILE`.
+   `CGD_CARD_NUMBER` / `CGD_CARD_CVV`), checks the token works, and prints `CGD_CONTRACT`,
+   `CGD_AUTH_TOKEN` and `CGD_DEVICE_ID`: set them in `.env` or the container's environment
+   (`CGD_AUTH_TOKEN` can also be read from a file with `CGD_AUTH_TOKEN_FILE`).
 2. Set `ENABLE_CGD=true` and `CGD_ACTUAL_ACCOUNT` (the Actual account ID).
 
-The CVV isn't needed after step 1, so don't keep it in `.env`.
+The card number and CVV aren't needed after step 1, so don't keep them in `.env`.
 
 ### Caveats
 

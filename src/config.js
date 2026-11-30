@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { log } from "./log.js";
 import { parseNotificationUrls } from "./notify.js";
 
@@ -201,29 +201,6 @@ export function loadCgdCard(processEnv = process.env) {
     cardNumber: (env.CGD_CARD_NUMBER ?? "").replace(/\s/g, ""),
     cvv: (env.CGD_CARD_CVV ?? "").trim(),
   };
-}
-
-/**
- * Sets each NAME=value in the env file at path, replacing the line that sets it or appending one,
- * and keeping every other line. Values are double-quoted.
- */
-export function saveEnvValues(values, path = ".env") {
-  let text = "";
-  try {
-    text = readFileSync(path, "utf8");
-  } catch (err) {
-    if (err.code !== "ENOENT") throw err;
-  }
-  const lines = text === "" ? [] : text.replace(/\n$/, "").split("\n");
-  for (const [name, value] of Object.entries(values)) {
-    if (/["\n\\]/.test(value)) throw new Error(`Can't write ${name}: unexpected characters`);
-    const line = `${name}="${value}"`;
-    const index = lines.findIndex((l) => new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=`).test(l));
-    if (index >= 0) lines[index] = line;
-    else lines.push(line);
-  }
-  // A new file holds a secret, so only its owner can read it; an existing one keeps its mode.
-  writeFileSync(path, `${lines.join("\n")}\n`, { mode: 0o600 });
 }
 
 /** Loads .env into process.env when present (Node's built-in replacement for dotenv). */

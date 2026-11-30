@@ -4,13 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import {
-  loadCgdCard,
-  loadConfig,
-  loadCoverflexCredentials,
-  loadEnvFile,
-  saveEnvValues,
-} from "./src/config.js";
+import { loadCgdCard, loadConfig, loadCoverflexCredentials, loadEnvFile } from "./src/config.js";
 import { imports } from "./src/engine.js";
 import { silenceLibraryLogs } from "./src/log.js";
 import { associate, openSession } from "./src/providers/cgd.js";
@@ -26,7 +20,7 @@ const USAGE = `
     import-bybit         Sync Bybit EU card and deposits to Actual Budget
     import-cgd           Sync the CGD Caixa Break card to Actual Budget
     get-coverflex-token  Log in to Coverflex with an OTP and print the user agent token
-    get-cgd-token        Add the CGD card with its number and CVV, and save its token to .env
+    get-cgd-token        Add the CGD card with its number and CVV, and print its token
 
   Options
     -n, --dry-run        Import without saving any change to the budget
@@ -51,7 +45,7 @@ async function ask(question, { hidden = false } = {}) {
 
 /**
  * Adds the CGD card once, with its number and CVV (from CGD_CARD_NUMBER / CGD_CARD_CVV, or asked
- * for), checks that its token opens a session, and saves the token to .env. Imports then use only
+ * for), checks that its token opens a session, and prints the settings that hold it. Imports then use only
  * the token, so the CVV needn't be kept anywhere.
  */
 async function getCgdToken() {
@@ -64,14 +58,11 @@ async function getCgdToken() {
     deviceId: process.env.CGD_DEVICE_ID || undefined,
   });
   await openSession(card);
-  saveEnvValues({
-    CGD_CONTRACT: card.contract,
-    CGD_AUTH_TOKEN: card.token,
-    CGD_DEVICE_ID: card.deviceId,
-  });
   process.stdout.write(
-    "Saved CGD_CONTRACT, CGD_AUTH_TOKEN and CGD_DEVICE_ID to .env.\n" +
-      "Imports no longer need CGD_CARD_NUMBER or CGD_CARD_CVV: you can remove them.\n",
+    "Set these for the CGD import (they replace CGD_CARD_NUMBER and CGD_CARD_CVV):\n" +
+      `CGD_CONTRACT=${card.contract}\n` +
+      `CGD_AUTH_TOKEN=${card.token}\n` +
+      `CGD_DEVICE_ID=${card.deviceId}\n`,
   );
 }
 
