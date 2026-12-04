@@ -202,38 +202,65 @@ const IGNORED_CARD_TYPES = new Set(["FREEZE", "UNFREEZE", "REFUND_REQUEST"]);
 
 const AUTHORIZATION_MAX_DAYS = 10;
 
+const day = (row) => row["Transaction Date & Time"]?.slice(0, 10) ?? "";
+// The two rows of one payment can spell the merchant differently ("MCDONALD'S NORTESHOP" and
+// "MCDONALD S NORTESHOP"), so only letters and digits are compared.
+const merchantKey = (row) => (row["Merchant Name"] ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const amountKey = (row) => String(toCents(row["Transaction Amount"]));
+
 /**
- * For each purchase, the date of the authorization it settled from: the latest unused successful
- * one at the same merchant for the same amount, at most 10 days earlier. The export doesn't link
- * them, and the authorization date is the day of the payment, a day or more before it settles.
+ * Pairs purchases and reversals with the authorization they close: for each, the latest unused
+ * successful one for the same amount at most 10 days earlier, at the same merchant, or failing
+ * that at any merchant. The export doesn't link them, and the authorization date is the day of the
+ * payment, a day or more before it settles. Returns each purchase's authorization date, and the
+ * authorizations still open.
  */
-function authorizationDates(rows) {
-  const day = (row) => row["Transaction Date & Time"]?.slice(0, 10) ?? "";
-  const key = (row) => `${row["Merchant Name"]}|${toCents(row["Transaction Amount"])}`;
-  const open = new Map();
-  for (const row of rows) {
-    if (row.Type !== "FREEZE" || row.Status !== "SUCCESS") continue;
-    if (!open.has(key(row))) open.set(key(row), []);
-    open.get(key(row)).push(day(row));
-  }
-  for (const days of open.values()) days.sort();
+function matchAuthorizations(rows) {
+  const authorizations = rows
+    .filter((row) => row.Type === "FREEZE" && row.Status === "SUCCESS")
+    .sort((a, b) => (day(a) < day(b) ? -1 : 1));
+  const used = new Set();
+  const closing = rows
+    .filter((row) => row.Type === "DEDUCT" || (row.Type === "UNFREEZE" && row.Status === "SUCCESS"))
+    .sort((a, b) => (day(a) < day(b) ? -1 : 1));
 
   const dates = new Map();
-  const purchases = rows
-    .filter((row) => row.Type === "DEDUCT")
-    .sort((a, b) => (day(a) < day(b) ? -1 : 1));
-  for (const row of purchases) {
-    const days = open.get(key(row)) ?? [];
-    const settled = Date.parse(day(row));
-    const index = days.findLastIndex((date) => {
-      const gap = (settled - Date.parse(date)) / 86_400_000;
-      return gap >= 0 && gap <= AUTHORIZATION_MAX_DAYS;
-    });
-    if (index === -1) continue;
-    dates.set(row["Transaction ID"], days[index]);
-    days.splice(index, 1);
+  for (const sameMerchant of [true, false]) {
+    for (const row of closing) {
+      if (used.has(row)) continue;
+      const closed = Date.parse(day(row));
+      const authorization = authorizations.findLast((auth) => {
+        const gap = (closed - Date.parse(day(auth))) / DAY_MS;
+        return (
+          !used.has(auth) &&
+          amountKey(auth) === amountKey(row) &&
+          (!sameMerchant || merchantKey(auth) === merchantKey(row)) &&
+          gap >= 0 &&
+          gap <= AUTHORIZATION_MAX_DAYS
+        );
+      });
+      if (!authorization) continue;
+      used.add(authorization).add(row);
+      if (row.Type === "DEDUCT") dates.set(row["Transaction ID"], day(authorization));
+    }
   }
-  return dates;
+  return { dates, open: authorizations.filter((auth) => !used.has(auth)) };
+}
+
+/**
+ * Payments authorized in the last 10 days that haven't settled or been reversed yet, as
+ * { date, amount, imported_payee }: an entry made for one by hand is theirs, not an older
+ * purchase's.
+ */
+export function pendingAuthorizations(rows, now = Date.now()) {
+  const since = formatDate(new Date(now - AUTHORIZATION_MAX_DAYS * DAY_MS));
+  return matchAuthorizations(rows)
+    .open.filter((row) => day(row) >= since && !Number.isNaN(toCents(row["Transaction Amount"])))
+    .map((row) => ({
+      date: day(row),
+      amount: -toCents(row["Transaction Amount"]),
+      imported_payee: row["Merchant Name"]?.trim() || "Bybit Card",
+    }));
 }
 
 /**
@@ -241,7 +268,7 @@ function authorizationDates(rows) {
  * refunds, in the account's currency. Rows that can't be read are described in `skipped`.
  */
 export function mapCardRows(rows, importFrom, skipped = []) {
-  const authorized = authorizationDates(rows);
+  const authorized = matchAuthorizations(rows).dates;
   const transactions = [];
   for (const row of rows) {
     const type = row.Type;
@@ -460,7 +487,7 @@ const isoDay = (seconds) => new Date(seconds * 1000).toISOString().slice(0, 10);
  * Card, fiat deposit, bonus, crypto sale and internal transfer transactions since importFrom,
  * fetched from `since` (ms) when given, and never from before the account was opened, so the
  * default 1970-01-01 doesn't request decades of empty exports. Each export takes minutes to
- * prepare, so all of them are requested at once.
+ * prepare, so all of them are requested at once. Card payments not settled yet go in `pending`.
  */
 export async function getTransactions(
   credentials,
@@ -468,6 +495,7 @@ export async function getTransactions(
   skipped = [],
   {
     since = 0,
+    pending = [],
     pollIntervalMs = POLL_INTERVAL_MS,
     pollTimeoutMs = POLL_TIMEOUT_MS,
     now = Date.now(),
@@ -498,13 +526,13 @@ export async function getTransactions(
     }),
   ]);
 
+  // Deduplicated first, so a row in two exports doesn't use up a second authorization.
+  const cardRows = [
+    ...new Map(exports.flatMap((e) => e.card).map((r) => [r["Transaction ID"], r])).values(),
+  ];
+  pending.push(...pendingAuthorizations(cardRows, now));
   const transactions = [
-    // Deduplicated first, so a row in two exports doesn't use up a second authorization.
-    ...mapCardRows(
-      [...new Map(exports.flatMap((e) => e.card).map((r) => [r["Transaction ID"], r])).values()],
-      importFrom,
-      skipped,
-    ),
+    ...mapCardRows(cardRows, importFrom, skipped),
     ...mapDepositRows(
       exports.flatMap((e) => e.deposits),
       importFrom,

@@ -135,6 +135,31 @@ describe("bybit.mapCardRows", () => {
     );
   });
 
+  it("matches authorizations however the merchant is spelled, then by amount alone", () => {
+    const row = (type, id, day, merchant, amount = "8") => ({
+      ...card({ type, amount }),
+      "Merchant Name": merchant,
+      "Transaction ID": id,
+      "Transaction Date & Time": `${day} 12:00:00`,
+    });
+    const transactions = bybit.mapCardRows(
+      [
+        row("FREEZE", "a1", "2026-12-03", "MCDONALD'S NORTESHOP"),
+        row("FREEZE", "a2", "2026-11-30", "UBER   *TRIP", "3.48"),
+        row("DEDUCT", "d1", "2026-12-04", "MCDONALD S NORTESHOP"),
+        row("DEDUCT", "d2", "2026-12-01", "UBR* PENDING.UBER.COM", "3.48"),
+      ],
+      "1970-01-01",
+    );
+    assert.deepEqual(
+      transactions.map(({ imported_id, date }) => [imported_id, date]),
+      [
+        ["d1", "2026-12-03"],
+        ["d2", "2026-11-30"],
+      ],
+    );
+  });
+
   it("notes the original amount and fee of foreign purchases", () => {
     const [transaction] = bybit.mapCardRows(
       [
@@ -160,6 +185,33 @@ describe("bybit.mapCardRows", () => {
     );
     assert.deepEqual(transactions, []);
     assert.equal(skipped.length, 2);
+  });
+});
+
+describe("bybit.pendingAuthorizations", () => {
+  it("lists recent authorizations not yet settled or reversed", () => {
+    const row = (type, id, day, merchant, amount = "8") => ({
+      ...card({ type, amount }),
+      "Merchant Name": merchant,
+      "Transaction ID": id,
+      "Transaction Date & Time": `${day} 12:00:00`,
+    });
+    const pending = bybit.pendingAuthorizations(
+      [
+        row("FREEZE", "old", "2026-11-10", "OLD SHOP"),
+        row("FREEZE", "settled", "2026-11-26", "OLA NORTE SHOPPING"),
+        row("DEDUCT", "d1", "2026-11-28", "OLA NORTE SHOPPING"),
+        row("FREEZE", "reversed", "2026-12-01", "UBER", "6.93"),
+        row("UNFREEZE", "u1", "2026-12-02", "UBER", "6.93"),
+        row("FREEZE", "failed", "2026-12-03", "SHOP", "5"),
+        { ...row("FREEZE", "failed", "2026-12-03", "SHOP", "5"), Status: "FAIL" },
+        row("FREEZE", "open", "2026-12-03", "MCDONALD'S NORTESHOP", "11.3"),
+      ].filter((r) => r["Transaction ID"] !== "failed" || r.Status === "FAIL"),
+      Date.UTC(2026, 11, 4, 12),
+    );
+    assert.deepEqual(pending, [
+      { date: "2026-12-03", amount: -1130, imported_payee: "MCDONALD'S NORTESHOP" },
+    ]);
   });
 });
 
