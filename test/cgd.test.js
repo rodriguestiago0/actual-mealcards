@@ -200,6 +200,11 @@ describe("cgd.getTransactions", () => {
       }),
       json({
         transactions: [
+          { description: "LUNCH", creditAmount: 0, debitAmount: 950, bookDate: "2026-12-03" },
+        ],
+      }),
+      json({
+        transactions: [
           { description: "CAFE", creditAmount: 0, debitAmount: 200, bookDate: "2026-11-01" },
         ],
       }),
@@ -215,12 +220,13 @@ describe("cgd.getTransactions", () => {
     assert.deepEqual(
       transactions.map(({ date, amount }) => ({ date, amount })),
       [
+        { date: "2026-12-03", amount: -950 },
         { date: "2026-11-01", amount: -200 },
         { date: "2026-10-01", amount: 16000 },
       ],
     );
     // 09-2026 is before importFrom's month, so it isn't requested.
-    assert.equal(fetch.mock.callCount(), 4);
+    assert.equal(fetch.mock.callCount(), 5);
 
     const requests = calls(fetch);
     assert.match(requests[0].url, /\/system\/security\/authentications\/basic\?u=777&/);
@@ -230,11 +236,10 @@ describe("cgd.getTransactions", () => {
     );
     assert.doesNotMatch(requests.map((r) => r.url).join(), /adhesion/);
     assert.equal(requests[1].options.headers.Cookie, "JSESSIONID=abc");
-    assert.match(
-      requests[2].url,
-      /\/cards\/000111\/transactions\?contractId=777&statementDate=11-2026$/,
-    );
-    assert.match(requests[3].url, /&statementDate=10-2026$/);
+    // The open period, which statementDates doesn't list, is read without a statementDate.
+    assert.match(requests[2].url, /\/cards\/000111\/transactions\?contractId=777$/);
+    assert.match(requests[3].url, /&statementDate=11-2026$/);
+    assert.match(requests[4].url, /&statementDate=10-2026$/);
     for (const { options } of requests.slice(1)) {
       assert.equal(options.headers.Cookie, "JSESSIONID=abc");
       assert.equal(options.headers.Authorization, undefined);
