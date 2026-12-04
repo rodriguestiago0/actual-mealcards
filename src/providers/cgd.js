@@ -230,6 +230,7 @@ export function mapTransactions(movements, importFrom, skipped = []) {
     transactions.push({
       date,
       amount,
+      payee_name: description,
       imported_payee: description,
       imported_id: `cgd-${createHash("sha256").update(`${key}#${occurrence}`).digest("hex")}`,
       cleared: true,

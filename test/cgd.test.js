@@ -65,21 +65,38 @@ describe("cgd.mapTransactions", () => {
     const skipped = [];
     const result = cgd.mapTransactions(movements, "2026-01-01", skipped);
     assert.deepEqual(
-      result.map(({ date, amount, imported_payee, cleared }) => ({
+      result.map(({ date, amount, payee_name, imported_payee, cleared }) => ({
         date,
         amount,
+        payee_name,
         imported_payee,
         cleared,
       })),
       [
-        { date: "2026-11-01", amount: -350, imported_payee: "CAFE", cleared: true },
-        { date: "2026-11-01", amount: -350, imported_payee: "CAFE", cleared: true },
-        { date: "2026-11-02", amount: 16060, imported_payee: "TOP UP", cleared: true },
+        {
+          date: "2026-11-01",
+          amount: -350,
+          payee_name: "CAFE",
+          imported_payee: "CAFE",
+          cleared: true,
+        },
+        {
+          date: "2026-11-01",
+          amount: -350,
+          payee_name: "CAFE",
+          imported_payee: "CAFE",
+          cleared: true,
+        },
+        {
+          date: "2026-11-02",
+          amount: 16060,
+          payee_name: "TOP UP",
+          imported_payee: "TOP UP",
+          cleared: true,
+        },
       ],
     );
     assert.deepEqual(skipped, ["movement 5: no numeric amount", "movement 6: no valid bookDate"]);
-    // Only the bank text, as the imported payee: the payee is left for the user to set.
-    assert.equal(result[0].payee_name, undefined);
   });
 
   it("gives identical movements distinct, stable ids", () => {
