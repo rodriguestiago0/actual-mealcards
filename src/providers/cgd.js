@@ -140,16 +140,21 @@ export function statementPeriods(statementDates, importFrom) {
   });
 }
 
-/** The movements of every statement period from importFrom on; one period, each, per request. */
+/**
+ * The movements of the open period and of every closed statement period from importFrom on; one
+ * period, each, per request.
+ */
 async function fetchMovements(session, card, importFrom) {
   const base =
     `${BASE_URL}/business/cards/ppp/prepaid/cards/${encodeURIComponent(card.cardAccountNumber)}` +
     `/transactions?contractId=${encodeURIComponent(card.contractId ?? session.contract)}`;
-  const periods = statementPeriods(card.statementDates ?? [], importFrom);
-  // Without statementDate the list is empty, so a card with no periods has nothing to read.
+  // statementDates lists only closed statements. Without statementDate CGD answers the open
+  // period, which holds every movement since the last statement.
+  const periods = [null, ...statementPeriods(card.statementDates ?? [], importFrom)];
   const movements = [];
   for (const period of periods) {
-    const json = await requestJson(`${base}&statementDate=${encodeURIComponent(period)}`, {
+    const query = period ? `&statementDate=${encodeURIComponent(period)}` : "";
+    const json = await requestJson(`${base}${query}`, {
       headers: session.headers,
       cookies: session.cookies,
     });
