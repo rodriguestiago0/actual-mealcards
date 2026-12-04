@@ -2,7 +2,7 @@
  * Minimal in-memory stand-in for @actual-app/api, recording every call. Return shapes follow the
  * real API; test/actual-api.test.js checks the code against the real one.
  */
-export function fakeApi({ transactions = {}, accounts = [], payees = [] } = {}) {
+export function fakeApi({ transactions = {}, deleted = {}, accounts = [], payees = [] } = {}) {
   const calls = [];
   const record =
     (name, result) =>
@@ -29,6 +29,27 @@ export function fakeApi({ transactions = {}, accounts = [], payees = [] } = {}) 
       added: txs.map((_, i) => `${accountId}-added-${i}`),
       updated: [],
     })),
+    // Only the query matchByClosestDate makes: transactions of an account by imported_id, with
+    // the deleted ones when withDead() is called.
+    q: () => {
+      const query = {
+        dead: false,
+        where: {},
+        withDead: () => Object.assign(query, { dead: true }),
+        filter: (where) => Object.assign(query, { where: { ...query.where, ...where } }),
+        select: () => query,
+        options: () => query,
+      };
+      return query;
+    },
+    aqlQuery: record("aqlQuery", ({ dead, where }) => {
+      const ids = new Set(where.imported_id.$oneof);
+      const rows = [
+        ...(transactions[where.account] ?? []),
+        ...(dead ? (deleted[where.account] ?? []) : []),
+      ];
+      return { data: rows.filter((t) => ids.has(t.imported_id)) };
+    }),
     updateTransaction: record("updateTransaction"),
     // Removes the transaction, so getTransactions no longer returns it.
     deleteTransaction: record("deleteTransaction", (id) => {

@@ -212,6 +212,78 @@ export async function deleteByImportedIds(
   }
 }
 
+// How far apart Actual's import matches a transaction to one already in the budget.
+const MATCH_DAYS = 7;
+
+const shiftDate = (date, days) =>
+  new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
+const daysApart = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
+
+/**
+ * Pairs new imported transactions with entries made by hand (no imported_id, e.g. typed in when
+ * paying) by the closest date. Actual's import takes the first entry of the same amount up to 7
+ * days away instead, so a purchase imported late can take a later payment's entry, and that
+ * payment is then added again when it settles. `pending` payments, not settled yet
+ * ({ date, amount }), keep the entry closest to them until they settle.
+ *
+ * Each pair gets the imported_id written on its entry, for Actual to match by id. Returns the
+ * transactions to import, with the other new ones marked to be added, so Actual can't give them
+ * an entry a pending payment kept.
+ */
+export async function matchByClosestDate(api, accountId, transactions, pending = []) {
+  const ids = transactions.map((t) => t.imported_id).filter(Boolean);
+  if (ids.length === 0) return transactions;
+  // Deleted ones too: the import skips those, so they mustn't take an entry.
+  const { data } = await api.aqlQuery(
+    api
+      .q("transactions")
+      .withDead()
+      .filter({ account: accountId, imported_id: { $oneof: ids } })
+      .select(["imported_id"])
+      .options({ splits: "all" }),
+  );
+  const known = new Set(data.map((t) => t.imported_id));
+  const incoming = transactions.filter((t) => t.imported_id && !known.has(t.imported_id));
+  if (incoming.length === 0) return transactions;
+
+  const claimants = [...incoming, ...pending];
+  const dates = claimants.map((t) => t.date).sort();
+  const entries = (
+    await api.getTransactions(
+      accountId,
+      shiftDate(dates[0], -MATCH_DAYS),
+      shiftDate(dates.at(-1), MATCH_DAYS),
+    )
+  ).filter((t) => !t.imported_id && !t.is_child);
+  const pairs = [];
+  claimants.forEach((claimant, rank) => {
+    for (const entry of entries) {
+      const gap = daysApart(claimant.date, entry.date);
+      if (entry.amount === claimant.amount && gap <= MATCH_DAYS) {
+        pairs.push({ claimant, entry, gap, rank });
+      }
+    }
+  });
+  // Closest first; on a tie, a settled transaction before a pending payment.
+  pairs.sort((a, b) => a.gap - b.gap || a.rank - b.rank);
+
+  const matched = new Set();
+  const taken = new Set();
+  for (const { claimant, entry } of pairs) {
+    if (matched.has(claimant) || taken.has(entry.id)) continue;
+    matched.add(claimant);
+    taken.add(entry.id);
+    if (!claimant.imported_id) continue;
+    await api.updateTransaction(entry.id, { imported_id: claimant.imported_id });
+    log.info(
+      `${api.dryRun ? "Would match" : "Matched"} ${describeTransaction(claimant)} ` +
+        `to ${entry.date} ${(entry.amount / 100).toFixed(2)} entered in ${accountId}`,
+    );
+  }
+  const added = new Set(incoming.filter((t) => !matched.has(t)));
+  return transactions.map((t) => (added.has(t) ? { ...t, forceAddTransaction: true } : t));
+}
+
 /** YYYY-MM-DD in local time. */
 export function formatDate(date = new Date()) {
   const pad = (n) => String(n).padStart(2, "0");

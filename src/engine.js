@@ -1,6 +1,7 @@
 import {
   deleteByImportedIds,
   importTransactions,
+  matchByClosestDate,
   requireOpenAccounts,
   updateChangedTransactions,
   withBudget,
@@ -130,7 +131,7 @@ async function asTransfers(api, transactions, transferAccount) {
  * Imports the Bybit transactions fetched by prepare (the export takes a while, so it runs before
  * the budget is opened) into the one Bybit account.
  */
-async function importBybitInto(api, config, { transactions, skipped, startedAt }) {
+async function importBybitInto(api, config, { transactions, pending, skipped, startedAt }) {
   const failures = accountFailures("Bybit");
   let complete = false;
   const { actualAccount, transferAccount } = config.bybit;
@@ -146,6 +147,7 @@ async function importBybitInto(api, config, { transactions, skipped, startedAt }
       complete = skipped.length === 0 && !api.dryRun;
       return;
     }
+    transactions = await matchByClosestDate(api, actualAccount, transactions, pending);
     const errors = await importTransactions(api, actualAccount, transactions, config.actual);
     if (errors.length > 0) {
       failures.rejected(actualAccount);
@@ -170,12 +172,14 @@ let bybitImportedAt = null;
 
 async function fetchBybit(config) {
   const skipped = [];
+  const pending = [];
   const since = bybitImportedAt ? bybitImportedAt - BYBIT_REFETCH_DAYS * bybit.DAY_MS : 0;
   const startedAt = Date.now();
   const transactions = await bybit.getTransactions(config.bybit, config.bybit.importFrom, skipped, {
     since,
+    pending,
   });
-  return { transactions, skipped, startedAt };
+  return { transactions, pending, skipped, startedAt };
 }
 
 /**

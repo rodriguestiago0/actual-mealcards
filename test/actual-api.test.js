@@ -7,7 +7,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it, mock } from "node:test";
 import * as realApi from "@actual-app/api";
-import { deleteByImportedIds, dryRunApi, importTransactions } from "../src/actual.js";
+import {
+  deleteByImportedIds,
+  dryRunApi,
+  importTransactions,
+  matchByClosestDate,
+} from "../src/actual.js";
 import { importEdenred } from "../src/engine.js";
 
 const syncId = "local-budget";
@@ -176,6 +181,45 @@ describe("import against the real Actual API", () => {
     await openBudget();
     try {
       assert.deepEqual(await realApi.getTransactions(accountId, date, date), []);
+    } finally {
+      await realApi.shutdown();
+    }
+  });
+
+  it("imports a late purchase without taking the entry of a payment still pending", async () => {
+    await openBudget();
+    try {
+      // Imported once and then deleted: it stays deleted and takes no entry.
+      await importTransactions(realApi, accountId, [
+        { date: "2024-09-01", amount: -350, imported_id: "gone", payee_name: "CAFE" },
+      ]);
+      await deleteByImportedIds(realApi, accountId, ["gone"], "2024-09-01");
+
+      // Entered by hand on the day of a payment that hasn't settled yet.
+      await realApi.addTransactions(accountId, [
+        { date: "2024-09-08", amount: -800, payee_name: "McDonald's" },
+        { date: "2024-09-02", amount: -350, payee_name: "Coffee" },
+      ]);
+      // A purchase settled 7 days before the payment, and the coffee, settled a day late.
+      const incoming = [
+        { date: "2024-09-01", amount: -800, imported_id: "ola", payee_name: "OLA" },
+        { date: "2024-09-03", amount: -350, imported_id: "coffee", payee_name: "CAFE" },
+        { date: "2024-09-01", amount: -350, imported_id: "gone", payee_name: "CAFE" },
+      ];
+      const transactions = await matchByClosestDate(realApi, accountId, incoming, [
+        { date: "2024-09-08", amount: -800 },
+      ]);
+      assert.deepEqual(await importTransactions(realApi, accountId, transactions), []);
+
+      const rows = await realApi.getTransactions(accountId, "2024-09-01", "2024-09-08");
+      const summary = rows
+        .map((t) => [t.date, t.amount, t.imported_id ?? null])
+        .sort((a, b) => (a[0] < b[0] ? -1 : 1));
+      assert.deepEqual(summary, [
+        ["2024-09-01", -800, "ola"],
+        ["2024-09-02", -350, "coffee"],
+        ["2024-09-08", -800, null],
+      ]);
     } finally {
       await realApi.shutdown();
     }

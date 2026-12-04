@@ -3,6 +3,7 @@ import { describe, it, mock } from "node:test";
 import {
   deleteByImportedIds,
   importTransactions,
+  matchByClosestDate,
   updateChangedTransactions,
   withBudget,
 } from "../src/actual.js";
@@ -176,6 +177,94 @@ describe("updateChangedTransactions", () => {
       ["updateTransaction", "t-amount", { amount: -125 }],
       ["updateTransaction", "t-date", { date: "2024-01-03" }],
     ]);
+  });
+});
+
+describe("matchByClosestDate", () => {
+  const entry = (id, date, overrides) => ({
+    id,
+    date,
+    amount: -800,
+    imported_id: null,
+    ...overrides,
+  });
+  const incoming = (imported_id, date, overrides) => ({
+    imported_id,
+    date,
+    amount: -800,
+    payee_name: imported_id,
+    ...overrides,
+  });
+
+  it("leaves an entry to the pending payment closest to it, adding an older purchase", async () => {
+    // A purchase imported a week late, and a payment made today and entered by hand.
+    const api = fakeApi({ transactions: { A: [entry("mcdonalds", "2026-12-03")] } });
+    const transactions = await matchByClosestDate(
+      api,
+      "A",
+      [incoming("ola", "2026-11-26")],
+      [{ date: "2026-12-03", amount: -800 }],
+    );
+    assert.deepEqual(callsTo(api, "updateTransaction"), []);
+    assert.deepEqual(transactions, [
+      { ...incoming("ola", "2026-11-26"), forceAddTransaction: true },
+    ]);
+  });
+
+  it("matches each new purchase to the closest entry of its amount", async () => {
+    const api = fakeApi({
+      transactions: {
+        A: [
+          entry("e-nov-20", "2026-11-20"),
+          entry("e-nov-26", "2026-11-26"),
+          entry("e-other-amount", "2026-11-26", { amount: -900 }),
+          entry("e-imported", "2026-11-26", { imported_id: "x" }),
+          entry("e-split-part", "2026-11-26", { is_child: true }),
+        ],
+      },
+    });
+    const transactions = await matchByClosestDate(api, "A", [
+      incoming("p-nov-25", "2026-11-25"),
+      incoming("p-nov-19", "2026-11-19"),
+      incoming("p-nov-10", "2026-11-10"),
+    ]);
+    assert.deepEqual(callsTo(api, "updateTransaction"), [
+      ["updateTransaction", "e-nov-26", { imported_id: "p-nov-25" }],
+      ["updateTransaction", "e-nov-20", { imported_id: "p-nov-19" }],
+    ]);
+    assert.deepEqual(
+      transactions.map((t) => [t.imported_id, Boolean(t.forceAddTransaction)]),
+      [
+        ["p-nov-25", false],
+        ["p-nov-19", false],
+        ["p-nov-10", true],
+      ],
+    );
+  });
+
+  it("prefers a settled purchase to a pending payment as close to an entry", async () => {
+    const api = fakeApi({ transactions: { A: [entry("e", "2026-12-03")] } });
+    await matchByClosestDate(
+      api,
+      "A",
+      [incoming("settled", "2026-12-03")],
+      [{ date: "2026-12-03", amount: -800 }],
+    );
+    assert.deepEqual(callsTo(api, "updateTransaction"), [
+      ["updateTransaction", "e", { imported_id: "settled" }],
+    ]);
+  });
+
+  it("leaves transactions already imported, or deleted, to the import", async () => {
+    const api = fakeApi({
+      transactions: {
+        A: [entry("e", "2026-12-03"), entry("t", "2026-12-01", { imported_id: "old" })],
+      },
+      deleted: { A: [entry("gone", "2026-12-02", { imported_id: "deleted" })] },
+    });
+    const transactions = [incoming("old", "2026-12-01"), incoming("deleted", "2026-12-02")];
+    assert.deepEqual(await matchByClosestDate(api, "A", transactions), transactions);
+    assert.deepEqual(callsTo(api, "updateTransaction"), []);
   });
 });
 
