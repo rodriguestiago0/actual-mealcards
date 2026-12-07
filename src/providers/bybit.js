@@ -436,8 +436,8 @@ export function mapBonusRows(rows, importFrom, skipped = []) {
 }
 
 /**
- * Express orders that sold crypto for euros (e.g. 1.17 USDC for 1.00 EUR) as inflows. Other kinds
- * aren't known yet, so they're described in `skipped` rather than guessed.
+ * Express orders that sold crypto for euros (e.g. 1.17 USDC for 1.00 EUR) as inflows. Only euros
+ * matter, so any other order (e.g. buying crypto) is ignored.
  */
 export function mapExpressRows(rows, importFrom, skipped = []) {
   const transactions = [];
@@ -445,16 +445,11 @@ export function mapExpressRows(rows, importFrom, skipped = []) {
     const id = row.OrderID;
     // Orders still in progress, or that failed, have no completion time.
     if (!Number(row.CompletedTime)) continue;
+    if (row.Side !== "sell" || row.DestinationCoin !== "EUR") continue;
     const time = Number(row.CompletedTime);
     const cents = toCents(row.FinalAmount);
-    if (
-      row.Side !== "sell" ||
-      row.DestinationCoin !== "EUR" ||
-      !id ||
-      !time ||
-      Number.isNaN(cents)
-    ) {
-      skipped.push(`express order ${row.Side ?? "?"} ${id ?? "?"}`);
+    if (!id || Number.isNaN(cents)) {
+      skipped.push(`express order ${id ?? "?"}`);
       continue;
     }
     const date = formatDate(new Date(time));

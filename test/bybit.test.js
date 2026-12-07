@@ -287,7 +287,7 @@ describe("bybit.mapBonusRows", () => {
 });
 
 describe("bybit.mapExpressRows", () => {
-  it("imports crypto sold for euros and reports other express orders", () => {
+  it("imports crypto sold for euros and ignores other express orders", () => {
     const row = (overrides) => ({
       OrderID: "25336287",
       Side: "sell",
@@ -301,7 +301,12 @@ describe("bybit.mapExpressRows", () => {
     });
     const skipped = [];
     const transactions = bybit.mapExpressRows(
-      [row(), row({ OrderID: "2", Side: "buy" })],
+      [
+        row(),
+        row({ OrderID: "2", Side: "buy" }),
+        row({ OrderID: "3", DestinationCoin: "USDT" }),
+        row({ OrderID: "4", FinalAmount: "" }),
+      ],
       "1970-01-01",
       skipped,
     );
@@ -316,7 +321,7 @@ describe("bybit.mapExpressRows", () => {
         notes: "1.1707 USDC",
       },
     ]);
-    assert.deepEqual(skipped, ["express order buy 2"]);
+    assert.deepEqual(skipped, ["express order 4"]);
   });
 });
 
