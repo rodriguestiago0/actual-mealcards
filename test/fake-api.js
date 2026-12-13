@@ -29,8 +29,8 @@ export function fakeApi({ transactions = {}, deleted = {}, accounts = [], payees
       added: txs.map((_, i) => `${accountId}-added-${i}`),
       updated: [],
     })),
-    // Only the query matchByClosestDate makes: transactions of an account by imported_id, with
-    // the deleted ones when withDead() is called.
+    // Only the queries matchByClosestDate and skipSplitParents make: transactions of an account
+    // by imported_id, with the deleted ones when withDead() is called, or only split parents.
     q: () => {
       const query = {
         dead: false,
@@ -48,7 +48,11 @@ export function fakeApi({ transactions = {}, deleted = {}, accounts = [], payees
         ...(transactions[where.account] ?? []),
         ...(dead ? (deleted[where.account] ?? []) : []),
       ];
-      return { data: rows.filter((t) => ids.has(t.imported_id)) };
+      return {
+        data: rows.filter(
+          (t) => ids.has(t.imported_id) && (where.is_parent === undefined || !!t.is_parent),
+        ),
+      };
     }),
     updateTransaction: record("updateTransaction"),
     // Removes the transaction, so getTransactions no longer returns it.

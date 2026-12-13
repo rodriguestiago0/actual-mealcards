@@ -102,6 +102,7 @@ export async function importTransactions(
   transactions,
   { reimportDeleted = false } = {},
 ) {
+  transactions = await skipSplitParents(api, accountId, transactions);
   log.debug("Transactions to import:", transactions);
   const result = await api.importTransactions(accountId, transactions, {
     reimportDeleted,
@@ -115,6 +116,35 @@ export async function importTransactions(
   const errors = result.errors ?? [];
   if (errors.length > 0) log.error("Actual import errors:", errors);
   return errors;
+}
+
+/**
+ * Leaves out the transactions already imported and since split in Actual, unless they need
+ * marking cleared. Actual's import runs the rules on each incoming transaction and compares the
+ * category a rule sets with the split parent's, which is always null, so it would update them
+ * again on every run. Their amount and date aren't updated either (updateChangedTransactions).
+ */
+async function skipSplitParents(api, accountId, transactions) {
+  const ids = transactions.map((t) => t.imported_id).filter(Boolean);
+  if (ids.length === 0) return transactions;
+  const { data } = await api.aqlQuery(
+    api
+      .q("transactions")
+      .filter({ account: accountId, imported_id: { $oneof: ids }, is_parent: true })
+      .select(["imported_id", "cleared"])
+      .options({ splits: "all" }),
+  );
+  if (data.length === 0) return transactions;
+  const parents = new Map(data.map((t) => [t.imported_id, t]));
+  const kept = transactions.filter((t) => {
+    const parent = parents.get(t.imported_id);
+    return !parent || (t.cleared && !parent.cleared);
+  });
+  const skipped = transactions.length - kept.length;
+  if (skipped > 0) {
+    log.debug(`Skipped ${skipped} split transaction(s) already imported into ${accountId}`);
+  }
+  return kept;
 }
 
 /** "2026-11-01 -3.50 Payee", for a transaction whose amount is in cents. */
