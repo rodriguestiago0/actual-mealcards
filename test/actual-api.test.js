@@ -225,6 +225,60 @@ describe("import against the real Actual API", () => {
     }
   });
 
+  it("leaves an imported transaction alone once it is split", async () => {
+    await openBudget();
+    try {
+      const [food, drinks] = (await realApi.getCategories()).filter((c) => !c.is_income);
+      const payee = await realApi.createPayee({ name: "Bakery" });
+      // A rule giving the payee a category: Actual applies it to the incoming transaction and
+      // then sees a change against the split parent, whose category is always null.
+      await realApi.createRule({
+        stage: null,
+        conditionsOp: "and",
+        conditions: [{ op: "is", field: "payee", value: payee }],
+        actions: [{ op: "set", field: "category", value: food.id }],
+      });
+      const bought = {
+        date: "2024-10-01",
+        amount: -1000,
+        imported_id: "split-1",
+        payee_name: "Bakery",
+        cleared: true,
+      };
+      const pending = { ...bought, amount: -500, imported_id: "split-2", cleared: false };
+      // As imported, then split by hand.
+      await realApi.addTransactions(
+        accountId,
+        [bought, pending].map(({ payee_name, ...t }) => ({
+          ...t,
+          payee,
+          imported_payee: payee_name,
+          subtransactions: [
+            { amount: t.amount / 2, category: food.id },
+            { amount: t.amount / 2, category: drinks.id },
+          ],
+        })),
+      );
+
+      const api = { ...realApi, importTransactions: mock.fn(realApi.importTransactions) };
+      const importedNow = async (transactions) => {
+        assert.deepEqual(await importTransactions(api, accountId, transactions), []);
+        return api.importTransactions.mock.calls.at(-1).result;
+      };
+      // Already imported and unchanged: no write.
+      assert.deepEqual((await importedNow([bought, pending])).updated, []);
+      // The pending one confirmed: still marked cleared, with its two parts, once.
+      const confirmed = { ...pending, cleared: true };
+      assert.equal((await importedNow([bought, confirmed])).updated.length, 3);
+      assert.deepEqual((await importedNow([bought, confirmed])).updated, []);
+
+      const rows = await realApi.getTransactions(accountId, "2024-10-01", "2024-10-01");
+      assert.ok(rows.every((t) => t.cleared && t.is_parent && t.subtransactions.length === 2));
+    } finally {
+      await realApi.shutdown();
+    }
+  });
+
   it("lists what a dry run would add and update", async (t) => {
     await openBudget();
     const lines = [];

@@ -80,6 +80,32 @@ describe("importTransactions", () => {
     ]);
   });
 
+  it("leaves out imported split transactions unless they need marking cleared", async () => {
+    const api = fakeApi({
+      transactions: {
+        A: [
+          { id: "t1", imported_id: "split", is_parent: true, cleared: true },
+          { id: "t2", imported_id: "split-pending", is_parent: true, cleared: false },
+          { id: "t3", imported_id: "split-confirmed", is_parent: true, cleared: false },
+          { id: "t4", imported_id: "plain", is_parent: false, cleared: true },
+        ],
+      },
+    });
+    const incoming = [
+      { imported_id: "split", amount: -100, cleared: true },
+      { imported_id: "split-pending", amount: -100, cleared: false },
+      { imported_id: "split-confirmed", amount: -100, cleared: true },
+      { imported_id: "plain", amount: -100, cleared: true },
+      { imported_id: "new", amount: -100, cleared: true },
+    ];
+    await importTransactions(api, "A", incoming);
+    const [[, , imported]] = callsTo(api, "importTransactions");
+    assert.deepEqual(
+      imported.map((t) => t.imported_id),
+      ["split-confirmed", "plain", "new"],
+    );
+  });
+
   it("reimports deleted transactions when asked to", async () => {
     const api = fakeApi();
     await importTransactions(api, "A", [], { reimportDeleted: true });
