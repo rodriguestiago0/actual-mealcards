@@ -387,14 +387,16 @@ describe("importBybit", () => {
     const s3 = "https://s3.example/";
     const fileUrl = (name) =>
       JSON.stringify({ Basepath: s3, Files: [`${name}/_SUCCESS`, `${name}/part-0.csv`] });
+    // Recent, so the whole history fits in one export.
+    const registerTime = Math.floor(Date.now() / 1000) - 100 * 86_400;
     let polls = 0;
     const fetch = mock.method(globalThis, "fetch", async (url, init) => {
       const ok = (result) => Response.json({ retCode: 0, retMsg: "OK", result });
-      if (url.endsWith("/registertime")) return ok({ registerTime: "1767225600" });
+      if (url.endsWith("/registertime")) return ok({ registerTime: String(registerTime) });
       if (url.endsWith("/batch_create")) {
         const body = JSON.parse(init.body);
         // A day before the account opened, and 10 more to find authorizations.
-        assert.equal(body.startTime, 1767225600 - 11 * 86_400);
+        assert.equal(body.startTime, registerTime - 11 * 86_400);
         return ok({ batchId: "b1" });
       }
       if (url.includes("/batch_query")) {
