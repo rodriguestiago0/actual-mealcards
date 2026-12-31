@@ -157,7 +157,7 @@ there.
    payee.
 
 Bybit EU's API keys can't read card transactions directly, so the importer uses its tax export:
-it requests a report, waits for Bybit to prepare it (usually 2–3 minutes) and downloads it.
+it requests a report, waits for Bybit to prepare it (usually 2–5 minutes, at most 30) and downloads it.
 Reports cover at most 12 months each, so a longer history takes several, requested at once. The
 first scheduled import fetches everything since `BYBIT_IMPORT_FROM` (or since the account was
 opened); later ones in the same process only fetch the last 30 days.

@@ -24,7 +24,8 @@ const EARLIEST_MS = Date.UTC(2024, 0, 1);
 // Bybit rejects a signature older than the receive window.
 const RETRY_DELAYS_MS = [1_000, 5_000];
 const POLL_INTERVAL_MS = 5_000;
-const POLL_TIMEOUT_MS = 10 * 60_000;
+// Usually ready in 2-5 minutes, but Bybit has taken over 17.
+const POLL_TIMEOUT_MS = 30 * 60_000;
 const DOWNLOAD_TIMEOUT_MS = 60_000;
 // The internal transfer list takes at most 7 days per request, and 50 transfers per page.
 const TRANSFER_RANGE_DAYS = 7;
