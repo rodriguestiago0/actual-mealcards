@@ -449,6 +449,11 @@ describe("importBybit", () => {
         // Bybit sends a cursor even when there is nothing more.
         return ok({ list, nextPageCursor: "more" });
       }
+      if (url.includes("/query-account-coins-balance")) {
+        return ok({
+          balance: [{ coin: "EUR", walletBalance: "-110.9", transferBalance: "-110.90" }],
+        });
+      }
       throw new Error(`unexpected fetch ${url}`);
     });
     let transferCalls = 0;

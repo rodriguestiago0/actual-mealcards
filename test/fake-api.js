@@ -2,7 +2,14 @@
  * Minimal in-memory stand-in for @actual-app/api, recording every call. Return shapes follow the
  * real API; test/actual-api.test.js checks the code against the real one.
  */
-export function fakeApi({ transactions = {}, deleted = {}, accounts = [], payees = [] } = {}) {
+export function fakeApi({
+  transactions = {},
+  deleted = {},
+  accounts = [],
+  payees = [],
+  balances = {},
+  preferences = {},
+} = {}) {
   const calls = [];
   const record =
     (name, result) =>
@@ -18,6 +25,8 @@ export function fakeApi({ transactions = {}, deleted = {}, accounts = [], payees
     sync: record("sync"),
     shutdown: record("shutdown"),
     getAccounts: record("getAccounts", () => accounts),
+    getAccountBalance: record("getAccountBalance", (accountId) => balances[accountId] ?? 0),
+    getPreferences: record("getPreferences", () => preferences),
     getPayees: record("getPayees", () => payees),
     // Like the real API, only returns transactions dated within [startDate, endDate].
     getTransactions: record("getTransactions", (accountId, startDate, endDate) =>

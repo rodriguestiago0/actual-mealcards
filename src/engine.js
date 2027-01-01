@@ -6,6 +6,7 @@ import {
   updateChangedTransactions,
   withBudget,
 } from "./actual.js";
+import { compareBalance, notifyBalances, readBalance } from "./balance.js";
 import { log } from "./log.js";
 import { notify } from "./notify.js";
 import * as bybit from "./providers/bybit.js";
@@ -23,7 +24,14 @@ function accountFailures(provider) {
   const failures = [];
   // Actual rejects an account's whole batch when one transaction is invalid.
   const rejected = [];
+  const balances = [];
   return {
+    balances,
+    /** Compares an account with the provider's balance, after its import. */
+    async checkBalance(api, actualAccount, balance) {
+      const result = await compareBalance(api, provider, actualAccount, balance);
+      if (result) balances.push(result);
+    },
     async run(account, fn) {
       try {
         await fn();
@@ -106,6 +114,9 @@ async function importCoverflexInto(api, config, token) {
       if (cancelledIds.length > 0) {
         await deleteByImportedIds(api, actualAccount, cancelledIds, config.coverflex.importFrom);
       }
+      const balance = await readBalance("Coverflex", () => coverflex.getBalance(token, pocketId));
+      const pending = transactions.filter((t) => !t.cleared).map((t) => t.amount);
+      await failures.checkBalance(api, actualAccount, balance && { ...balance, pending });
     });
   }
   return failures;
@@ -131,7 +142,11 @@ async function asTransfers(api, transactions, transferAccount) {
  * Imports the Bybit transactions fetched by prepare (the export takes a while, so it runs before
  * the budget is opened) into the one Bybit account.
  */
-async function importBybitInto(api, config, { transactions, pending, skipped, startedAt }) {
+async function importBybitInto(
+  api,
+  config,
+  { transactions, pending, balance, skipped, startedAt },
+) {
   const failures = accountFailures("Bybit");
   let complete = false;
   const { actualAccount, transferAccount } = config.bybit;
@@ -157,6 +172,11 @@ async function importBybitInto(api, config, { transactions, pending, skipped, st
     // it would move transactions matched to ones entered by hand to Bybit's dates.
     complete = skipped.length === 0 && !api.dryRun;
   });
+  await failures.checkBalance(
+    api,
+    actualAccount,
+    balance && { ...balance, pending: pending.map((t) => t.amount) },
+  );
   // throwIfAny runs only once the budget has synced, so a failed sync refetches everything.
   const { throwIfAny } = failures;
   failures.throwIfAny = () => {
@@ -179,14 +199,15 @@ async function fetchBybit(config) {
     since,
     pending,
   });
-  return { transactions, pending, skipped, startedAt };
+  const balance = await readBalance("Bybit", () => bybit.getBalance(config.bybit));
+  return { transactions, pending, balance, skipped, startedAt };
 }
 
 /**
  * Imports the Caixa Break transactions fetched by prepare (the session's lifetime is unknown, so
  * they're read before the budget is opened) into the one CGD account.
  */
-async function importCgdInto(api, config, { transactions, skipped }) {
+async function importCgdInto(api, config, { transactions, balance, skipped }) {
   const failures = accountFailures("CGD");
   const { actualAccount } = config.cgd;
   await requireOpenAccounts(api, "CGD", { "Caixa Break": actualAccount });
@@ -199,13 +220,14 @@ async function importCgdInto(api, config, { transactions, skipped }) {
     const errors = await importTransactions(api, actualAccount, transactions, config.actual);
     if (errors.length > 0) failures.rejected(actualAccount);
   });
+  await failures.checkBalance(api, actualAccount, balance);
   return failures;
 }
 
 async function fetchCgd(config) {
   const skipped = [];
-  const transactions = await cgd.getTransactions(config.cgd, skipped);
-  return { transactions, skipped };
+  const { transactions, balance } = await cgd.getTransactions(config.cgd, skipped);
+  return { transactions, balance, skipped };
 }
 
 /** Logs in, then opens the budget, imports and syncs; account failures are thrown after. */
@@ -305,6 +327,8 @@ export function runEnabledImports(config, registry = imports, budgetApi) {
     const enabled = Object.entries(registry).filter(([, provider]) => provider.enabled(config));
     const errors = new Map();
     const ready = [];
+    // Only of imports that worked: a failed one leaves Actual behind, and is notified itself.
+    const balances = [];
     for (const [name, provider] of enabled) {
       log.info(`Importing ${name}`);
       try {
@@ -333,6 +357,7 @@ export function runEnabledImports(config, registry = imports, budgetApi) {
         for (const [name, failures] of results) {
           try {
             failures.throwIfAny();
+            balances.push(...(failures.balances ?? []));
           } catch (err) {
             errors.set(name, err);
           }
@@ -359,6 +384,7 @@ export function runEnabledImports(config, registry = imports, budgetApi) {
         `❌ actual-mealcards: ${name} import failed\n${err.message}`,
       );
     }
+    await notifyBalances(config.notifications, balances);
     return errors.size === 0;
   });
 }
