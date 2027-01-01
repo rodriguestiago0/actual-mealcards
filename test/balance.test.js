@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
-import { notifyBalances, unexplainedDifference } from "../src/balance.js";
+import { euros, notifyBalances, unexplainedDifference } from "../src/balance.js";
 import { imports, runEnabledImports } from "../src/engine.js";
 import { parseNotificationUrls } from "../src/notify.js";
 import { getBalance as bybitBalance } from "../src/providers/bybit.js";
@@ -54,6 +54,24 @@ describe("unexplainedDifference with many pending payments", () => {
     const balance = { low: 0, high: 0, pending };
     assert.equal(unexplainedDifference(total, balance), 0);
     assert.equal(unexplainedDifference(total + 1, balance), total + 1);
+  });
+});
+
+describe("euros", () => {
+  it("follows each of Actual's number formats, always with two decimals", () => {
+    const formats = {
+      "comma-dot": "1,234,567.50 €",
+      "dot-comma": "1.234.567,50 €",
+      "space-comma": "1\u202f234\u202f567,50 €",
+      "apostrophe-dot": "1'234'567.50 €",
+      "comma-dot-in": "12,34,567.50 €",
+    };
+    for (const [format, text] of Object.entries(formats)) {
+      // Node versions differ in which apostrophe they write.
+      assert.equal(euros(123456750, format).replaceAll("’", "'"), text);
+    }
+    assert.equal(euros(-40, "space-comma"), "-0,40 €");
+    assert.equal(euros(123456, null), "1234.56 €");
   });
 });
 
@@ -151,6 +169,20 @@ describe("balance check after an import", () => {
     assert.match(sent()[0], /Food card balance doesn't match\n.*9\.00 €\nCoverflex: 10\.00 €/);
     await runEnabledImports(config, registry, api(1000));
     assert.match(sent()[1], /matches again/);
+  });
+
+  it("writes amounts in Actual's number format, or plainly when it can't be read", async (t) => {
+    const sent = mockFetch(t, answer({ pockets: [{ id: "p", balance: { amount: 1000 } }] }));
+    const withFormat = api(123456);
+    withFormat.getPreferences = async () => ({ numberFormat: "dot-comma", hideFraction: "true" });
+    const unreadable = api(223456);
+    unreadable.getPreferences = async () => Promise.reject(new Error("no"));
+    for (const budget of [withFormat, unreadable]) {
+      for (let i = 0; i < 2; i++) await runEnabledImports(config, registry, budget);
+    }
+    assert.match(sent()[0], /Actual: 1\.234,56 €\nCoverflex: 10,00 €\nDifference: \+1\.224,56 €/);
+    assert.match(sent()[1], /Actual: 2234\.56 €/);
+    await runEnabledImports(config, registry, api(1000));
   });
 
   it("doesn't fail the import when the balance can't be read", async (t) => {

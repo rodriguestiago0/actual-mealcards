@@ -8,6 +8,7 @@ export function fakeApi({
   accounts = [],
   payees = [],
   balances = {},
+  preferences = {},
 } = {}) {
   const calls = [];
   const record =
@@ -25,6 +26,7 @@ export function fakeApi({
     shutdown: record("shutdown"),
     getAccounts: record("getAccounts", () => accounts),
     getAccountBalance: record("getAccountBalance", (accountId) => balances[accountId] ?? 0),
+    getPreferences: record("getPreferences", () => preferences),
     getPayees: record("getPayees", () => payees),
     // Like the real API, only returns transactions dated within [startDate, endDate].
     getTransactions: record("getTransactions", (accountId, startDate, endDate) =>

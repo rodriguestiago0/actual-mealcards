@@ -191,6 +191,7 @@ Actual's, and you get a message when they don't match:
 - A difference is only reported once it's the same in two runs in a row, as a purchase made during
   an import can be in the balance before it's in the movements. It's reported again if it changes,
   and you get another message when the balances match again.
+- Amounts use the number format set in Actual, always with decimals.
 - The Actual account needs the right starting balance, unless the whole history is imported.
 - Accounts whose import failed aren't compared. A balance that can't be read is only logged.
 

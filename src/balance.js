@@ -43,24 +43,59 @@ export async function compareBalance(api, provider, accountId, balance) {
     const name = (await api.getAccounts()).find(({ id }) => id === accountId)?.name ?? accountId;
     const difference = unexplainedDifference(actual, balance);
     const result = { provider, accountId, name, actual, balance, difference };
-    if (difference === 0) log.info(`${provider} balance matches Actual for ${accountId}`);
-    else log.warn(describeMismatch(result));
+    if (difference === 0) {
+      log.info(`${provider} balance matches Actual for ${accountId}`);
+      return result;
+    }
+    result.numberFormat = await readNumberFormat(api);
+    log.warn(describeMismatch(result));
     return result;
   });
 }
 
-const euros = (cents) => `${(cents / 100).toFixed(2)} €`;
+// A locale that writes numbers like each of Actual's number formats.
+const LOCALES = {
+  "comma-dot": "en-US",
+  "dot-comma": "de-DE",
+  "space-comma": "fr-FR",
+  "apostrophe-dot": "de-CH",
+  "comma-dot-in": "en-IN",
+};
 
-function describeMismatch({ provider, name, actual, balance, difference }) {
+/**
+ * The number format set in Actual (its default when never set), or null when it can't be read.
+ * "Hide decimals" is ignored: it would hide a difference of a few cents.
+ */
+async function readNumberFormat(api) {
+  try {
+    return (await api.getPreferences()).numberFormat ?? "comma-dot";
+  } catch (err) {
+    log.warn(`Couldn't read Actual's number format: ${err.message}`);
+    return null;
+  }
+}
+
+/** Cents as euros, always with two decimals, e.g. "1.234,56 €". */
+export function euros(cents, numberFormat) {
+  const locale = LOCALES[numberFormat];
+  const amount = cents / 100;
+  const text = locale
+    ? amount.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : amount.toFixed(2);
+  return `${text} €`;
+}
+
+function describeMismatch({ provider, name, actual, balance, difference, numberFormat }) {
+  const format = (cents) => euros(cents, numberFormat);
   const { low, high, pending = [] } = balance;
   const lines = [
     `${name} balance doesn't match`,
-    `Actual: ${euros(actual)}`,
-    `${provider}: ${low === high ? euros(low) : `${euros(low)} to ${euros(high)}`}`,
-    `Difference: ${difference > 0 ? "+" : ""}${euros(difference)}`,
+    `Actual: ${format(actual)}`,
+    `${provider}: ${low === high ? format(low) : `${format(low)} to ${format(high)}`}`,
+    `Difference: ${difference > 0 ? "+" : ""}${format(difference)}`,
   ];
   if (pending.length > 0) {
-    lines.push(`Not settled yet: ${pending.map((amount) => euros(amount)).join(", ")}`);
+    lines.push(`Not settled yet: ${pending.map(format).join(", ")}`);
   }
   return lines.join("\n");
 }
