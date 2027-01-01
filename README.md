@@ -11,12 +11,16 @@ command line or on a schedule, either with Node.js or with Docker (see
 2. In Actual, create one account per card. The first import has no starting balance, so add it
    to the account yourself.
 3. Copy `.env.sample` to `.env` and set:
-   - `ACTUAL_SERVER_URL` and `ACTUAL_SERVER_PASSWORD`
+   - `ACTUAL_SERVER_URL`
+   - `ACTUAL_API_KEY`, created in Actual under **Settings → General → Security → API keys** with
+     access to this budget (needs Actual 26.12 or later), or `ACTUAL_SERVER_PASSWORD` instead.
+     When both are set, the API key is used
    - `ACTUAL_SYNC_ID`, found in Actual under **Settings → Show advanced settings → Sync ID**
    - `ACTUAL_FILE_PASSWORD`, only if the budget uses end-to-end encryption
 
    Secrets can also be read from a file (e.g. a Docker secret): set `<NAME>_FILE` to its path
-   instead of `<NAME>`. This works for `ACTUAL_SERVER_PASSWORD`, `ACTUAL_FILE_PASSWORD`,
+   instead of `<NAME>`. This works for `ACTUAL_API_KEY`, `ACTUAL_SERVER_PASSWORD`,
+   `ACTUAL_FILE_PASSWORD`,
    `EDENRED_PIN`, `COVERFLEX_PASSWORD`, `COVERFLEX_USER_AGENT_TOKEN`, `BYBIT_API_SECRET`,
    `CGD_AUTH_TOKEN` and `NOTIFICATION_URL`.
 

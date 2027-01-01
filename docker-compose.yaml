@@ -6,7 +6,7 @@ services:
     environment:
       - TZ=Europe/Lisbon
       - ACTUAL_SERVER_URL=
-      - ACTUAL_SERVER_PASSWORD=
+      - ACTUAL_API_KEY= # needs Actual 26.12+; or set ACTUAL_SERVER_PASSWORD instead
       - ACTUAL_SYNC_ID=
       - ACTUAL_FILE_PASSWORD= # optional, for end-to-end encrypted budgets
       - CRON_EXPRESSION= # default "0 0 */4 * * *" (6 fields, first is seconds)

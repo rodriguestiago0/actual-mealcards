@@ -159,6 +159,14 @@ describe("loadConfig notifications", () => {
   });
 });
 
+describe("Actual credentials", () => {
+  it("accepts an API key instead of the password", () => {
+    const env = { ...coverflexEnv, ACTUAL_SERVER_PASSWORD: "" };
+    assert.equal(loadConfig({ ...env, ACTUAL_API_KEY: "actual_k" }).actual.apiKey, "actual_k");
+    assert.throws(() => loadConfig(env), /ACTUAL_API_KEY or ACTUAL_SERVER_PASSWORD/);
+  });
+});
+
 describe("secret files", () => {
   it("reads <SECRET>_FILE without the final newline", (t) => {
     const dir = mkdtempSync(join(tmpdir(), "actual-mealcards-secret-"));

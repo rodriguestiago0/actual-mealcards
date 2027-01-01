@@ -3,6 +3,9 @@ import { join } from "node:path";
 import * as actualApi from "@actual-app/api";
 import { log } from "./log.js";
 
+/** An API key (Actual 26.12+) goes where a session token does. */
+const credentials = ({ apiKey, password }) => (apiKey ? { sessionToken: apiKey } : { password });
+
 // API calls that only read, made as usual in a dry run.
 const READS = /^(get|aqlQuery$|runQuery$|q$)/;
 
@@ -37,7 +40,7 @@ export function dryRunApi(api, skipped) {
  * dry run, fn gets an API that can't change the budget, and nothing is synced.
  */
 export async function withBudget(
-  { serverURL, password, filePassword, syncId, dataDir, dryRun = false },
+  { serverURL, apiKey, password, filePassword, syncId, dataDir, dryRun = false },
   fn,
   api = actualApi,
 ) {
@@ -45,7 +48,7 @@ export async function withBudget(
   await mkdir(budgetDir, { recursive: true });
 
   try {
-    await api.init({ serverURL, password, dataDir: budgetDir });
+    await api.init({ serverURL, ...credentials({ apiKey, password }), dataDir: budgetDir });
     await api.downloadBudget(syncId, filePassword ? { password: filePassword } : {});
   } catch (err) {
     await api.shutdown().catch(() => {});
