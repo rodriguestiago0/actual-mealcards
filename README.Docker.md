@@ -17,7 +17,7 @@ services:
     environment:
       - TZ=Europe/Lisbon
       - ACTUAL_SERVER_URL=
-      - ACTUAL_SERVER_PASSWORD=
+      - ACTUAL_API_KEY= # needs Actual 26.12+; or set ACTUAL_SERVER_PASSWORD instead
       - ACTUAL_SYNC_ID=
       - ACTUAL_FILE_PASSWORD= # optional, for end-to-end encrypted budgets
       - CRON_EXPRESSION= # default "0 0 */4 * * *" (6 fields, first is seconds)
@@ -63,7 +63,7 @@ Or with `docker run`:
 docker run -d --name actual-mealcards \
   -e TZ=Europe/Lisbon \
   -e ACTUAL_SERVER_URL= \
-  -e ACTUAL_SERVER_PASSWORD= \
+  -e ACTUAL_API_KEY= \
   -e ACTUAL_SYNC_ID= \
   -e ACTUAL_FILE_PASSWORD= \
   -e CRON_EXPRESSION="0 0 */4 * * *" \
@@ -107,12 +107,12 @@ e.g. with Compose secrets:
 services:
   actual-mealcards:
     environment:
-      - ACTUAL_SERVER_PASSWORD_FILE=/run/secrets/actual_password
+      - ACTUAL_API_KEY_FILE=/run/secrets/actual_api_key
     secrets:
-      - actual_password
+      - actual_api_key
 secrets:
-  actual_password:
-    file: ./actual_password.txt
+  actual_api_key:
+    file: ./actual_api_key.txt
 ```
 
 See [README.md](README.md#quick-start) for the variables that support this.

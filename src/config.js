@@ -38,6 +38,7 @@ function importFrom(env, name) {
 
 // Secrets that can also be read from a file named by <NAME>_FILE (e.g. a Docker secret).
 const SECRETS = [
+  "ACTUAL_API_KEY",
   "ACTUAL_SERVER_PASSWORD",
   "ACTUAL_FILE_PASSWORD",
   "EDENRED_PIN",
@@ -64,8 +65,9 @@ export function readSecretFiles(env) {
   return result;
 }
 
+/** Throws unless every name is set; "A or B" needs at least one of them. */
 function requireEnv(env, names) {
-  const missing = names.filter((name) => !env[name]);
+  const missing = names.filter((name) => !name.split(" or ").some((option) => env[option]));
   if (missing.length > 0) {
     throw new Error(`Missing environment variable(s): ${missing.join(", ")}`);
   }
@@ -114,12 +116,18 @@ export function loadConfig(processEnv = process.env) {
     throw new Error("Every importer is disabled");
   }
 
-  requireEnv(env, ["ACTUAL_SERVER_URL", "ACTUAL_SERVER_PASSWORD", "ACTUAL_SYNC_ID"]);
+  requireEnv(env, [
+    "ACTUAL_SERVER_URL",
+    "ACTUAL_API_KEY or ACTUAL_SERVER_PASSWORD",
+    "ACTUAL_SYNC_ID",
+  ]);
 
   const config = {
     actual: {
       serverURL: env.ACTUAL_SERVER_URL,
-      password: env.ACTUAL_SERVER_PASSWORD,
+      // The API key is used when both are set.
+      apiKey: env.ACTUAL_API_KEY || "",
+      password: env.ACTUAL_SERVER_PASSWORD || "",
       filePassword: env.ACTUAL_FILE_PASSWORD || "",
       syncId: env.ACTUAL_SYNC_ID,
       dataDir: env.ACTUAL_DATA_DIR || "./temp_data_actual",
