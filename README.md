@@ -184,6 +184,19 @@ You get a message when a scheduled import fails, and again on each failed run un
 when you get a "recovered" message. Imports run from the command line send no failure messages;
 the Coverflex token reminder is sent by both.
 
+After a scheduled import, each Coverflex, Caixa Break and Bybit account's balance is compared with
+Actual's, and you get a message when they don't match:
+
+- Payments not settled yet are taken into account: a difference they explain isn't reported.
+- A difference is only reported once it's the same in two runs in a row, as a purchase made during
+  an import can be in the balance before it's in the movements. It's reported again if it changes,
+  and you get another message when the balances match again.
+- The Actual account needs the right starting balance, unless the whole history is imported.
+- Accounts whose import failed aren't compared. A balance that can't be read is only logged.
+
+Imports run from the command line only log the comparison, and dry runs skip it. Edenred balances
+aren't checked.
+
 Set `NOTIFICATION_URL` to one or more space-separated URLs. They use the same format as
 [Watchtower](https://containrrr.dev/watchtower/notifications/) (Shoutrrr), so you can reuse existing
 Watchtower URLs:

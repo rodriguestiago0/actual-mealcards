@@ -211,6 +211,7 @@ describe("cgd.getTransactions", () => {
             contractId: "777",
             cardAccountNumber: "000111",
             availableCredit: 500,
+            bookBalance: 650,
             statementDates: ["11-2026", "10-2026", "09-2026"],
           },
         ],
@@ -233,7 +234,11 @@ describe("cgd.getTransactions", () => {
       }),
     ]);
 
-    const transactions = await cgd.getTransactions({ ...saved, importFrom: "2026-10-01" }, []);
+    const { transactions, balance } = await cgd.getTransactions(
+      { ...saved, importFrom: "2026-10-01" },
+      [],
+    );
+    assert.deepEqual(balance, { low: 500, high: 650 });
     assert.deepEqual(
       transactions.map(({ date, amount }) => ({ date, amount })),
       [
@@ -270,6 +275,16 @@ describe("cgd.getTransactions", () => {
       cgd.getTransactions(saved, []),
       /didn't accept the token \(401\); run `node index.js get-cgd-token`/,
     );
+  });
+
+  it("still reads the movements when the card has no balance", async (t) => {
+    mockFetch(t, [
+      new Response(null, { headers: { "Set-Cookie": "JSESSIONID=abc" } }),
+      json({ cards: [{ contractId: "777", cardAccountNumber: "000111" }] }),
+      json({ transactions: [] }),
+    ]);
+    t.mock.method(process.stderr, "write", () => true);
+    assert.deepEqual(await cgd.getTransactions(saved, []), { transactions: [], balance: null });
   });
 
   it("fails when the login sets no cookie", async (t) => {

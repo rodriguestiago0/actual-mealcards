@@ -115,6 +115,16 @@ export async function getTransactions(token, pocketId, importFrom, skipped) {
   return mapTransactions(movements, importFrom, skipped);
 }
 
+/** The pocket's balance in cents, which already counts pending movements. */
+export async function getBalance(token, pocketId) {
+  const json = await requestJson(`${BASE_URL}/pockets`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const amount = json?.pockets?.find((pocket) => pocket?.id === pocketId)?.balance?.amount;
+  if (!Number.isInteger(amount)) throw new Error("Coverflex: unexpected pockets response");
+  return { low: amount, high: amount };
+}
+
 /** Expiry date of a user agent token (a JWT), or null when it can't be read. */
 export function tokenExpiry(token) {
   try {

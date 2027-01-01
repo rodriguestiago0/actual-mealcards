@@ -470,6 +470,20 @@ export function mapExpressRows(rows, importFrom, skipped = []) {
   return transactions;
 }
 
+/** The euros in the Funding account, in cents: all of them, and those free to move. */
+export async function getBalance(credentials) {
+  const result = await call(credentials, "GET", "/v5/asset/transfer/query-account-coins-balance", {
+    accountType: FUNDING,
+    coin: "EUR",
+  });
+  const euro = result?.balance?.find((balance) => balance.coin === "EUR");
+  const amounts = [euro?.walletBalance, euro?.transferBalance]
+    .map(toCents)
+    .filter((cents) => !Number.isNaN(cents));
+  if (amounts.length === 0) throw new Error("Bybit: unexpected balance response");
+  return { low: Math.min(...amounts), high: Math.max(...amounts) };
+}
+
 /** The date the Bybit account was opened, in ms, or null when Bybit doesn't say. */
 async function registeredAt(credentials) {
   const result = await call(credentials, "POST", "/fht/compliance/tax/v3/private/registertime");

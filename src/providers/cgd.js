@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { requestJson } from "../http.js";
+import { log } from "../log.js";
 
 // Caixa Break (CGD's prepaid meal card), through the CaixaDirecta app's pre-login flow: the card
 // is associated once with its number and CVV, which gives a token, and each run opens a cookie
@@ -239,10 +240,26 @@ export function mapTransactions(movements, importFrom, skipped = []) {
   return transactions;
 }
 
-/** Opens a session with the token and fetches the movements, mapped, from importFrom on. */
+/** The card's available and booked balances in cents, as a range, or null without either. */
+function cardBalance({ availableCredit, bookBalance }) {
+  const amounts = [availableCredit, bookBalance].filter(Number.isInteger);
+  if (amounts.length === 0) {
+    log.warn("CGD: no balance in the cards response, so it isn't checked");
+    return null;
+  }
+  return { low: Math.min(...amounts), high: Math.max(...amounts) };
+}
+
+/**
+ * Opens a session with the token and fetches the card's balance and its movements, mapped, from
+ * importFrom on.
+ */
 export async function getTransactions(config, skipped) {
   const session = await openSession(config);
   const card = await fetchCard(session);
   const movements = await fetchMovements(session, card, config.importFrom);
-  return mapTransactions(movements, config.importFrom, skipped);
+  return {
+    transactions: mapTransactions(movements, config.importFrom, skipped),
+    balance: cardBalance(card),
+  };
 }
