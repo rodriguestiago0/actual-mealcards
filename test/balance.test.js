@@ -47,6 +47,16 @@ describe("unexplainedDifference", () => {
   });
 });
 
+describe("unexplainedDifference with many pending payments", () => {
+  it("considers all of them", () => {
+    const pending = Array.from({ length: 60 }, (_, i) => -(501 + i * 50));
+    const total = -pending.reduce((sum, amount) => sum + amount, 0);
+    const balance = { low: 0, high: 0, pending };
+    assert.equal(unexplainedDifference(total, balance), 0);
+    assert.equal(unexplainedDifference(total + 1, balance), total + 1);
+  });
+});
+
 describe("notifyBalances", () => {
   const result = (accountId, difference) => ({
     provider: "Bank",

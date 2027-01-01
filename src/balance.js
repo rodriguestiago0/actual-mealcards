@@ -1,9 +1,6 @@
 import { log } from "./log.js";
 import { notify } from "./notify.js";
 
-// Every subset of the pending payments is tried, so cap how many are.
-const MAX_PENDING = 16;
-
 /**
  * How far Actual's balance is from the provider's, in cents; 0 when they match or the payments
  * not settled yet explain it.
@@ -16,8 +13,9 @@ const MAX_PENDING = 16;
 export function unexplainedDifference(actual, { low, high, pending = [] }) {
   const difference = actual - Math.min(Math.max(actual, low), high);
   if (difference === 0) return 0;
+  // Every sum is kept once, so there are at most as many as cents pending, however many payments.
   const sums = new Set([0]);
-  for (const amount of pending.slice(0, MAX_PENDING)) {
+  for (const amount of pending) {
     for (const sum of [...sums]) sums.add(sum + amount);
   }
   return sums.has(difference) || sums.has(-difference) ? 0 : difference;
